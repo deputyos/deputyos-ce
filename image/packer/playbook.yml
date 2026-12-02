@@ -1,0 +1,56 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# The one playbook Packer runs. Target and platform differences live in the
+# `ce` role (image/ansible/roles/ce), gated on deputyos_hw / deputyos_profile.
+- name: Provision a deputyOS CE image
+  hosts: all
+  become: true
+  gather_facts: true
+  pre_tasks:
+    - name: Pause scheduled package updates while provisioning
+      ansible.builtin.command:
+        cmd: systemctl mask --runtime --now apt-daily.timer apt-daily-upgrade.timer
+      changed_when: true
+    - name: Wait for running scheduled package updates to finish
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+      loop:
+        - apt-daily.service
+        - apt-daily-upgrade.service
+  roles:
+    - role: ce
+
+  post_tasks:
+    - name: Install the sealing command (Packer's shutdown command)
+      ansible.builtin.copy:
+        src: ../scripts/seal-build-image.sh
+        dest: /usr/local/sbin/deputyos-seal-build-image
+        owner: root
+        group: root
+        mode: "0700"
+    - name: Read what this image installed
+      ansible.builtin.command: /usr/local/bin/deputyctl software --json
+      register: _deputyos_software
+      changed_when: false
+      failed_when: false
+    - name: Record which image this disk begins as
+      ansible.builtin.copy:
+        dest: /etc/deputyos/image.json
+        owner: root
+        group: root
+        mode: "0644"
+        content: >-
+          {{ {
+            'edition': 'community',
+            'image_id': lookup('ansible.builtin.file', deputyos_staging_dir ~ '/image-id'),
+            'built_at': ansible_date_time.iso8601,
+            'profile': deputyos_profile,
+            'target': deputyos_hw,
+            'versions': deputyos_versions,
+            'platform_version': ((_deputyos_software.stdout | from_json).platform.version
+                                 if _deputyos_software.rc == 0
+                                    and (_deputyos_software.stdout | from_json).platform is defined
+                                    and (_deputyos_software.stdout | from_json).platform
+                                 else none)
+          } | to_nice_json }}

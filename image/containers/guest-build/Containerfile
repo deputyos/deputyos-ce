@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the guest programs (deputyctl from crates/ce-ctl, deputywizard from
+# crates/ce-wizard) for the image. Debian bookworm, so they link against the
+# image's glibc 2.36 whatever the build machine runs. Includes the aarch64
+# cross linker so x86_64 machines can build qemu-aarch64 images.
+# Version: image/versions.toml [builder] rust.
+
+FROM docker.io/library/rust:1.97.1-bookworm
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add aarch64-unknown-linux-gnu
+
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc \
+    AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar \
+    RUSTUP_TOOLCHAIN=1.97.1

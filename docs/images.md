@@ -165,10 +165,17 @@ their public key and a folder or `https://` address you give.
 `build/release/` as a workflow artefact. It does not sign: there are no
 signing secrets in CI.
 
-## Not verified here
+## What was verified
 
-The `qemu-x86_64` ZeroClaw image is built and booted on Linux with KVM. The
-`qemu-aarch64` build (cross-compiled guest programs, emulated CPU) and the
-`wsl2` build use the same role and scripts but were not run end to end; the
-WSL2 distro also needs `deputyctl wsl-host-link` for reaching the Windows host
-as 10.0.2.2.
+- `qemu-x86_64` / `zeroclaw` was built on Linux with KVM (about 8 minutes
+  from a warm cache; the compressed qcow2 is about 930 MB) and booted with
+  `make try`: `/healthz` answered on the forwarded port 9 seconds after
+  start; `deputywizard`, `zeroclaw-gateway`, `ssh`, `qemu-guest-agent` and the
+  firewall units were active with no failed units; a one-time grant written
+  through the guest agent signed in and `/chat` served the full chat app;
+  `gbrain.service` started on demand and answered `/health` in
+  `deputyos-workloads.slice` (it stays off on ZeroClaw, as above).
+- Not run end to end: `qemu-aarch64` (cross-compiled guest programs and an
+  emulated CPU) and `wsl2` (the distro also relies on
+  `deputyctl wsl-host-link` to reach the Windows host as 10.0.2.2), and the
+  Hermes and OpenClaw images. They use the same role, pins and scripts.

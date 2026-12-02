@@ -175,6 +175,18 @@ signing secrets in CI.
   through the guest agent signed in and `/chat` served the full chat app;
   `gbrain.service` started on demand and answered `/health` in
   `deputyos-workloads.slice` (it stays off on ZeroClaw, as above).
+- End to end with `deputyos-ce` and that image: signed with a throwaway key
+  by `scripts/sign-image.sh` and imported with `--pubkey` (a wrong key and a
+  changed sha256 both stopped with exit code 7; `--trust-unverified` imported
+  the unsigned folder); `agent create --start` (2 GB) answered in about 15 s;
+  `ai set` pointed it at mullama serving LFM2.5-350M on the host
+  (`http://10.0.2.2:<port>/v1`, with a key); `chat` from a pipe and the chat
+  page in a browser (signed in by `open --print`) both got real answers; and
+  again with the agent's egress set to `airgap` (internet blocked, the host
+  engine still reached). That run found and fixed ZeroClaw's 30 s gateway
+  timeout (too short for a local model reading its long prompt) and a
+  readable sign-in grant (`/run/deputyos` is now 0700; the image was not
+  rebuilt for these, the change was applied by hand in the running agent).
 - Not run end to end: `qemu-aarch64` (cross-compiled guest programs and an
   emulated CPU) and `wsl2` (the distro also relies on
   `deputyctl wsl-host-link` to reach the Windows host as 10.0.2.2), and the

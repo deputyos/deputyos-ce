@@ -24,12 +24,15 @@ anywhere unless you give it an address.
 # 1. Check this computer (and install QEMU on Linux with --install)
 deputyos-ce doctor
 
-# 2. Build an agent image (Linux with KVM and Podman or Docker), or import one you downloaded
-make image TARGET=qemu-x86_64 PROFILE=hermes
-deputyos-ce image import build/release
+# 2. Build an agent image (Linux with KVM and Podman or Docker; PROFILE=hermes or openclaw
+#    for the others), sign it with your own key, and import it
+make image TARGET=qemu-x86_64 PROFILE=zeroclaw
+scripts/sign-image.sh        # creates ~/.config/deputyos-ce/minisign.key the first time
+deputyos-ce image import build/release --pubkey ~/.config/deputyos-ce/minisign.pub
+#    (or, unsigned: deputyos-ce image import build/release --trust-unverified)
 
 # 3. Create and start an agent
-deputyos-ce agent create helper --profile hermes --start
+deputyos-ce agent create helper --profile zeroclaw --start
 
 # 4. Point it at an AI: here, an engine on this computer (seen from the agent as 10.0.2.2)
 deputyos-ce ai set helper --base-url http://10.0.2.2:11434/v1 --model qwen3:8b
@@ -37,7 +40,14 @@ deputyos-ce ai set helper --base-url http://10.0.2.2:11434/v1 --model qwen3:8b
 # 5. Talk to it
 deputyos-ce open helper      # the chat page in your browser
 deputyos-ce chat helper      # or right here in the terminal
+echo "What can you do?" | deputyos-ce chat helper    # one question from a script
 ```
+
+A model on your own computer keeps working with the agent's internet blocked:
+choose **Airgap** in the agent's network step (`/wizard/egress` on its page), or
+run `deputyctl network mode airgap && deputyctl network apply` inside it. A small
+model on a CPU can take a minute to start a reply: the agent sends it long
+instructions.
 
 Using an online provider instead: `deputyos-ce ai set helper --base-url https://api.example.com/v1 --model NAME --key-stdin`
 and paste the key.

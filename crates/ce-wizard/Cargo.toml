@@ -1,0 +1,57 @@
+[package]
+name = "ce-wizard"
+version = "0.1.0"
+description = "deputywizard: the setup wizard and chat page inside a deputyOS CE agent."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "deputywizard"
+path = "src/main.rs"
+
+[lib]
+name = "deputywizard"
+path = "src/lib.rs"
+
+[dependencies]
+deputyctl = { package = "ce-ctl", path = "../ce-ctl" }
+uuid = { version = "1", features = ["v4"] }
+anyhow = "1.0"
+axum = { version = "0.7", features = ["macros"] }
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+serde_urlencoded = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "sync", "io-util", "time"] }
+# The App proxy forwards HTTP and WebSocket traffic to the platform's own UI.
+# Same hyper 1 stack axum already uses.
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tower-http = { version = "0.5", features = ["fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Resolve local reminder times against daylight-saving transitions.
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"
+time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
+# Cryptographic random for token generation.
+rand = "0.8"
+# Provider-key round-trip validation (rustls, no OpenSSL).
+ureq = { version = "2.10", default-features = false, features = ["tls"] }
+# QR code rendering for the first-boot launch URL, as ASCII.
+qrcodegen = "1.8"
+sha2 = "0.10"
+base64 = "0.22"
+# Streams chat replies (server-sent events) as a response body.
+futures-util = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "cookies", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+
+[lints]
+workspace = true

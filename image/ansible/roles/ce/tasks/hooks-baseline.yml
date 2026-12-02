@@ -1,0 +1,31 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# /etc/deputyos/hooks.d: scripts run on lifecycle events. Each event has a
+# folder; files run in lexical order and read one JSON payload on stdin.
+# Shipped examples end in `.disabled` and are not executable: rename and
+# `chmod +x` to opt in.
+
+- name: Ensure hooks event folders exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ deputyos_hooks_dir }}"
+    - "{{ deputyos_hooks_dir }}/pre-message"
+    - "{{ deputyos_hooks_dir }}/post-message"
+    - "{{ deputyos_hooks_dir }}/cost-alert"
+    - "{{ deputyos_hooks_dir }}/update-applied"
+
+- name: Drop disabled example hooks
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ deputyos_hooks_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: deputyctl-hook-example.sh, dest: update-applied/00-example.sh.disabled}
+    - {src: hooks/example-cost-alert.sh.disabled, dest: cost-alert/00-example.sh.disabled}

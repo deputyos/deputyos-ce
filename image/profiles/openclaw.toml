@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# OpenClaw profile manifest.
+# Read by `deputyctl` at runtime; consumed by the image build pipeline at bake time.
+# This file describes what is *already in the image* — there is no install step at boot.
+
+[profile]
+id              = "openclaw"
+display_name    = "OpenClaw"
+upstream_repo   = "openclaw/openclaw"
+release_channel = "stable"        # stable | beta upstream releases
+min_ram_mb      = 4096            # wizard warns if device RAM is below this
+
+[paths]
+install_root    = "/opt/deputyos/profiles/openclaw"
+data_dir        = "/home/agent/.openclaw"
+binary          = "/opt/deputyos/profiles/openclaw/node_modules/.bin/openclaw"
+
+[runtime]
+# Declared so `deputyctl doctor` can verify versions, not so anything is installed.
+language        = "node"
+node_version    = "24"
+package_manager = "npm"
+extra_apt       = []              # baked into the image, not installed at boot
+
+[service]
+unit            = "openclaw-gateway.service"
+entrypoint      = "openclaw gateway --port 8080 --bind loopback --allow-unconfigured"
+ports           = [8080, 8443]
+
+[ui]
+# OpenClaw Control UI, served by the gateway on loopback.
+port            = 8080
+path            = "/"
+
+[version]
+source          = "npm"
+package_json    = "/opt/deputyos/profiles/openclaw/node_modules/openclaw/package.json"
+
+[update]
+# The platform updates in place, as the agent user, when the owner runs
+# `deputyctl update`: it backs up ~/.openclaw, installs, and rolls back if unhealthy.
+registry        = "npm"
+package         = "openclaw"
+command         = ["npm", "install", "--no-audit", "--no-fund", "--prefix", "/opt/deputyos/profiles/openclaw", "openclaw@{version}"]
+
+[health]
+http_check      = "http://127.0.0.1:8080/healthz"
+journal_unit    = "openclaw-gateway.service"
+startup_grace_s = 30
+
+[apparmor]
+profile         = "/etc/apparmor.d/deputyos.openclaw"
+
+[wizard]
+# Order in which the wizard collects answers for this profile.
+prompts = [
+  "model_provider",
+  "channels",
+  "gateway_allowlist",
+  "backup_destination",
+]
+
+[channels]
+# Channels OpenClaw can serve. The wizard asks the user which to enable; ufw rules and
+# AppArmor mediations are tightened to only the chosen subset.
+supported = [
+  "telegram", "slack", "discord", "whatsapp", "signal", "imessage", "bluebubbles",
+  "irc", "matrix", "feishu", "line", "mattermost", "nextcloud-talk", "nostr",
+  "synology-chat", "tlon", "twitch", "zalo", "wechat", "qq", "google-chat",
+  "microsoft-teams", "webchat",
+]
+
+[upgrade]
+# Agents update the platform in place (see [update]); these apply when switching profiles.
+preserve_dirs   = ["~/.openclaw"]
+post_upgrade_hooks = ["deputyctl doctor"]
+
+[egress]
+# Hostnames this profile reaches when network mode is "whitelist".
+# The wizard seeds the allow-list from these defaults.
+default_allow_hosts = [
+    "api.openai.com",
+    "api.anthropic.com",
+    "openrouter.ai",
+    "api.telegram.org",
+    "gateway.discord.gg",
+    "slack.com",
+    "api.signal.org",
+]

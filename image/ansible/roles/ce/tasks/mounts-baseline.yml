@@ -1,0 +1,76 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Drive mounting, local only: folders the host shares into the machine
+# (host_fs bind mounts) and removable drives, both off until the owner allows
+# them (`deputyctl mounts`). No network shares or remote folders in CE.
+
+- name: "Mounts: policy folder"
+  ansible.builtin.file:
+    path: "{{ deputyos_etc_dir }}/mounts.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Mounts: default policy (nothing mounted)"
+  ansible.builtin.copy:
+    dest: "{{ deputyos_etc_dir }}/mounts-policy.json"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+    content: |
+      {
+        "version": 1,
+        "host_fs": [],
+        "removable": {
+          "enabled": false,
+          "auto_mount": false,
+          "default_mode": "ro",
+          "mount_options_unknown_fs": "nosuid,nodev,noexec"
+        },
+        "network": []
+      }
+
+- name: "Mounts: mount root"
+  ansible.builtin.file:
+    path: /mnt/deputyos
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Mounts: install helpers"
+  ansible.builtin.copy:
+    src: "../../../../scripts/runtime/{{ item }}"
+    dest: "/usr/local/lib/deputyos/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - deputyos-mount-removable.sh
+    - deputyos-mount-materialise.sh
+
+- name: "Mounts: removable drive udev rule"
+  ansible.builtin.copy:
+    src: udev/99-deputyos-removable.rules
+    dest: /etc/udev/rules.d/99-deputyos-removable.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload udev
+
+- name: "Mounts: install deputyos-mounts.service"
+  ansible.builtin.template:
+    src: deputyos-mounts.service.j2
+    dest: /etc/systemd/system/deputyos-mounts.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: "Mounts: enable deputyos-mounts.service"
+  ansible.builtin.systemd:
+    name: deputyos-mounts.service
+    enabled: true
+    daemon_reload: true

@@ -1,0 +1,274 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Security baseline:
+#   1. hardened sysctls
+#   2. ufw: inbound denied except SSH, the wizard from loopback and the QEMU
+#      host forward, and mDNS
+#   3. fail2ban for SSH; key-only SSH
+#   4. AppArmor (per-platform profiles come with the profile tasks)
+#   5. zram
+#   6. the agent user, /etc/deputyos, deputyctl, the active profile, limits
+#      and the AI provider list
+# Unlike the full edition there is no release key, malware scanner or file
+# type classifier here: images stay small, and nothing fetches signatures.
+
+- name: Install acl (Ansible needs setfacl to run tasks as the agent user)
+  ansible.builtin.apt:
+    name: acl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ---------- 1. Sysctls ----------
+
+- name: Drop hardened sysctl bundle
+  ansible.builtin.template:
+    src: 90-deputyos.conf.j2
+    dest: /etc/sysctl.d/90-deputyos.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+# ---------- 2. ufw ----------
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Drop ufw application profile
+  ansible.builtin.template:
+    src: ufw.rules.j2
+    dest: /etc/ufw/applications.d/deputyos
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Set ufw rules (deny inbound, allow outbound, SSH, wizard on loopback)
+  ansible.builtin.command: "ufw {{ item }}"
+  loop:
+    - default deny incoming
+    - default allow outgoing
+    - allow 22/tcp
+    - "allow in on lo to any port {{ deputyos_wizard_port }} proto tcp"
+  changed_when: false
+
+- name: Allow the QEMU host forward to reach the wizard and the app proxy
+  ansible.builtin.command: "ufw allow from 10.0.2.2 to any port {{ item }} proto tcp"
+  loop: ["{{ deputyos_wizard_port }}", "{{ deputyos_app_port }}"]
+  changed_when: false
+  when: deputyos_hw in ['qemu-x86_64', 'qemu-aarch64']
+
+- name: Enable ufw
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - ufw logging low
+    - ufw --force enable
+  changed_when: false
+
+# ---------- 3. fail2ban + SSH ----------
+
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name: fail2ban
+    state: present
+
+- name: Configure fail2ban sshd jail
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by deputyOS CE.
+      [DEFAULT]
+      bantime = 10m
+      findtime = 10m
+      maxretry = 5
+      backend = systemd
+
+      [sshd]
+      enabled = true
+      port = ssh
+      maxretry = 5
+      bantime = 10m
+  notify: Restart fail2ban
+
+- name: Enable fail2ban service
+  ansible.builtin.service:
+    name: fail2ban
+    enabled: true
+
+- name: Ensure /etc/ssh/sshd_config.d exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Drop sshd hardening config
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-deputyos.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by deputyOS CE.
+      PasswordAuthentication no
+      PermitRootLogin prohibit-password
+      KbdInteractiveAuthentication no
+      MaxAuthTries 3
+      LoginGraceTime 30
+      # A per-agent key the host may place through the guest agent
+      # (root-owned, so StrictModes accepts it).
+      AuthorizedKeysFile .ssh/authorized_keys /etc/deputyos/ssh/%u.keys
+  notify: Check sshd config
+
+# ---------- 4. AppArmor ----------
+
+- name: Install AppArmor packages
+  ansible.builtin.apt:
+    name:
+      - apparmor
+      - apparmor-utils
+    state: present
+
+- name: Enable AppArmor service
+  ansible.builtin.service:
+    name: apparmor
+    enabled: true
+
+# ---------- 5. zram ----------
+
+- name: Install zram-tools
+  ansible.builtin.apt:
+    name: zram-tools
+    state: present
+
+- name: Configure zramswap
+  ansible.builtin.copy:
+    dest: /etc/default/zramswap
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by deputyOS CE.
+      ALGO=lz4
+      PERCENT=50
+      PRIORITY=100
+
+- name: Enable zramswap (not on WSL2, where Windows sizes swap)
+  ansible.builtin.service:
+    name: zramswap
+    enabled: "{{ deputyos_hw != 'wsl2' }}"
+
+# ---------- 6. agent user + /etc/deputyos ----------
+
+- name: Install small tools deputyctl and the helpers use
+  ansible.builtin.apt:
+    name:
+      - jq
+      - curl
+      - ca-certificates
+    state: present
+
+- name: Create agent group
+  ansible.builtin.group:
+    name: agent
+    state: present
+    system: true
+
+- name: Create agent user
+  ansible.builtin.user:
+    name: agent
+    group: agent
+    home: /home/agent
+    shell: /bin/bash
+    create_home: true
+    state: present
+    system: true
+    password: "!"   # key-only login
+
+- name: Ensure /etc/deputyos and /etc/deputyos/profiles exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ deputyos_etc_dir }}"
+    - "{{ deputyos_profiles_dir }}"
+
+- name: Ensure /opt/deputyos exists
+  ansible.builtin.file:
+    path: /opt/deputyos
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Touch /etc/deputyos/secrets.env
+  ansible.builtin.copy:
+    dest: "{{ deputyos_secrets_path }}"
+    content: ""
+    force: false
+    owner: agent
+    group: agent
+    mode: "0600"
+
+- name: Stat staged deputyctl binary
+  ansible.builtin.stat:
+    path: "{{ deputyos_deputyctl_path }}"
+  register: deputyos_deputyctl_stat
+  delegate_to: localhost
+  become: false
+
+- name: Fail clearly if deputyctl is not staged
+  ansible.builtin.assert:
+    that: deputyos_deputyctl_stat.stat.exists
+    fail_msg: >-
+      No deputyctl at {{ deputyos_deputyctl_path }}. Build with
+      scripts/build-image.sh, which builds crates/ce-ctl and stages it.
+
+- name: Install deputyctl
+  ansible.builtin.copy:
+    src: "{{ deputyos_deputyctl_path }}"
+    dest: /usr/local/bin/deputyctl
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write /etc/deputyos/active-profile
+  ansible.builtin.copy:
+    dest: "{{ deputyos_active_profile_path }}"
+    content: "{{ deputyos_profile }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the active profile manifest
+  ansible.builtin.copy:
+    src: "{{ deputyos_profile_staging_path }}/{{ deputyos_profile }}.toml"
+    dest: "{{ deputyos_profiles_dir }}/{{ deputyos_profile }}.toml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install limits.json
+  ansible.builtin.copy:
+    src: "{{ deputyos_limits_staging_path }}"
+    dest: "{{ deputyos_limits_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install providers.json (the wizard's list of AI providers)
+  ansible.builtin.copy:
+    src: "{{ deputyos_providers_staging_path }}"
+    dest: "{{ deputyos_providers_path }}"
+    owner: root
+    group: root
+    mode: "0644"

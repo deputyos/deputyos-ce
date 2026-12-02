@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# deputyOS on WSL2: the agent's setup wizard for Windows. Listens in the shared
+# namespace, which WSL forwards to Windows localhost, on the port the
+# deputyos-ce CLI picks (deputyos-wsl-net ports, socket.d/50-port.conf).
+[Unit]
+Description=deputyOS setup wizard for Windows
+
+[Socket]
+ListenStream=127.0.0.1:8088
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

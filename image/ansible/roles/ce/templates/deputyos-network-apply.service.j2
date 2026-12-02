@@ -1,0 +1,19 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE.
+[Unit]
+Description=deputyOS egress firewall (re-applied from the policy at boot)
+After=network-online.target nftables.service ufw.service
+Wants=network-online.target
+Before=deputywizard.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Re-render the deputyOS firewall from /etc/deputyos/network-policy.json and
+# load it. Only the `inet deputyos` table is replaced, so ufw's rules stay.
+ExecStart=/usr/local/lib/deputyos/deputyos-network-apply.sh
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

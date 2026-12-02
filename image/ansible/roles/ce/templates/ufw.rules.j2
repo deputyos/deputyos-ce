@@ -1,0 +1,17 @@
+{# SPDX-License-Identifier: Apache-2.0
+   ufw application profile: names the ports so `ufw app list` reads well.
+   The rules themselves are set in tasks/security-baseline.yml. #}
+[deputyos-wizard]
+title=deputyOS CE setup wizard and chat
+description=Loopback and the QEMU host forward only
+ports={{ deputyos_wizard_port }}/tcp
+
+[deputyos-app]
+title=deputyOS CE platform app
+description=The agent platform's own web UI, behind the wizard's sign-in
+ports={{ deputyos_app_port }}/tcp
+
+[deputyos-ssh]
+title=deputyOS CE SSH
+description=Hardened OpenSSH (key-only)
+ports=22/tcp

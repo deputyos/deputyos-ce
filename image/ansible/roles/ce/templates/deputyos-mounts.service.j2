@@ -1,0 +1,17 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE.
+[Unit]
+Description=deputyOS local folder mounts
+After=local-fs.target
+Before=deputywizard.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/deputyos/deputyos-mount-materialise.sh
+ExecStop=/usr/local/lib/deputyos/deputyos-mount-materialise.sh --unmount
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

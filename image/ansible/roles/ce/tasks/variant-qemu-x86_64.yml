@@ -1,0 +1,40 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# QEMU x86_64 (q35, UEFI). The QEMU guest agent is how the host writes the
+# one-time sign-in grant into the machine; the serial console carries logs.
+
+- name: Set qemu-x86_64 facts
+  ansible.builtin.set_fact:
+    deputyos_target_ram_mb: 4096
+    deputyos_target_storage_class: "ssd"
+
+- name: Install the QEMU guest agent and cloud-init
+  ansible.builtin.apt:
+    name:
+      - qemu-guest-agent
+      - cloud-init
+    state: present
+
+- name: Enable the QEMU guest agent
+  ansible.builtin.service:
+    name: qemu-guest-agent
+    enabled: true
+
+- name: Enable a serial getty on ttyS0
+  ansible.builtin.systemd:
+    name: serial-getty@ttyS0.service
+    enabled: true
+    daemon_reload: true
+
+- name: Route kernel logs to the serial console
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: '^GRUB_CMDLINE_LINUX_DEFAULT='
+    line: 'GRUB_CMDLINE_LINUX_DEFAULT="quiet console=ttyS0,115200n8 console=tty0"'
+    create: false
+  register: deputyos_grub_cmdline
+
+- name: Regenerate GRUB config
+  ansible.builtin.command: update-grub
+  when: deputyos_grub_cmdline.changed   # noqa: no-handler
+  changed_when: true

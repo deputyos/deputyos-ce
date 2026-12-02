@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Runs in the agent's namespace (service.d drop-in) and passes connections
+# from deputyos-wsl-wizard.socket to the setup wizard there.
+[Unit]
+Description=deputyOS setup wizard for Windows (proxy)
+Requires=deputyos-wsl-wizard.socket
+After=deputyos-wsl-wizard.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:8088
+DynamicUser=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

@@ -1,0 +1,48 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE (image/ansible/roles/ce/templates/deputywizard.service.j2).
+#
+# The setup wizard and chat, on every boot, in token mode: the host writes a
+# one-time grant to /run/deputyos/desktop-launch.json (QEMU guest agent or
+# wsl.exe) and the wizard exchanges it for a session cookie. /healthz needs
+# no sign-in.
+#
+# It runs as root because setup writes /etc/hostname, /etc/timezone and
+# /etc/deputyos and manages the platform's units. The firewall admits it only
+# from loopback and the QEMU host forward.
+[Unit]
+Description=deputyOS CE setup wizard and chat
+After=network-online.target deputyos-network-apply.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=deputyos
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=deputyos
+StateDirectoryMode=0755
+ExecStart=/usr/local/bin/deputywizard serve \
+  --port {{ deputyos_wizard_port }} \
+  --bind {{ deputyos_wizard_bind }} \
+  --app-port {{ deputyos_app_port }} \
+  --production
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=false
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/etc/deputyos /etc/hostname /etc/timezone /var/lib/deputyos /run/deputyos /home/agent
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=false
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

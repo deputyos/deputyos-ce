@@ -1,0 +1,21 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. Frees space the agent can fetch again: package
+# caches, old logs, leftovers of interrupted backups, restore copies older
+# than a week and local backups beyond the newest two. Then trims, so the
+# host's disk file shrinks. Never touches agent data.
+[Unit]
+Description=deputyOS disk cleanup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/deputyctl storage clean --output /var/lib/deputyos/cleanup.json
+TimeoutStartSec=15min
+User=root
+Group=root
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+StandardOutput=null
+StandardError=journal

@@ -1,0 +1,49 @@
+{
+  "_comment": "deputyOS CE limits for wsl2, installed as /etc/deputyos/limits.json. Read by deputyctl limits (crates/ce-ctl/src/limits.rs).",
+  "target": "wsl2",
+  "tier": "standard",
+  "ram_mb": 8192,
+  "ram_class": "standard",
+  "storage_class": "ntfs",
+  "capabilities": {
+    "local_llm": false,
+    "voice_wake_word": false,
+    "voice_tts": false,
+    "clamav_daemon": false,
+    "channels_heavy": [
+      "telegram",
+      "slack",
+      "discord"
+    ],
+    "channels_disabled_by_ram": [
+      "whatsapp-cloud-webhook"
+    ]
+  },
+  "limitations": [
+    {
+      "id": "no-local-llm-in-image",
+      "reason": "No model is baked into the image",
+      "unblock": "run an engine on this computer (Ollama, LM Studio, llama.cpp, mullama) and point the agent at it: deputyos-ce ai set <agent> --base-url http://10.0.2.2:<port>/v1"
+    },
+    {
+      "id": "no-audio-in-wsl2",
+      "reason": "WSL2 does not pass /dev/snd by default; voice features (wake-word, TTS) require a sound device.",
+      "unblock": "Use more capable hardware for voice; or configure WSL2 audio passthrough manually (out of scope)."
+    },
+    {
+      "id": "no-kernel-customization",
+      "reason": "Microsoft owns the WSL2 kernel; deputyOS cannot tune cmdline, AppArmor cmdline flags, or kernel modules at bake time.",
+      "unblock": "Use a non-WSL2 target (qemu-x86_64, more capable hardware) when kernel-level isolation is required."
+    },
+    {
+      "id": "no-mdns-on-lan",
+      "reason": "WSL2's NAT'd network does not advertise mDNS to the LAN; deputyos.local resolves only on the same Windows host.",
+      "unblock": "Reach the wizard from this Windows computer (deputyos-ce open), or from another device by the Windows computer's address."
+    },
+    {
+      "id": "no-whatsapp-cloud-webhook",
+      "reason": "WhatsApp Cloud webhook RSS exceeds standard tier headroom on shared Windows hosts.",
+      "unblock": "Upgrade to high-RAM tier or use a dedicated rpi5 / more capable hardware."
+    }
+  ]
+}

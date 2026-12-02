@@ -1,0 +1,19 @@
+{
+  "profile": "hermes",
+  "mode": "open",
+  "allow_hosts": [
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "api.openrouter.ai",
+    "bedrock.aws.com",
+    "api.telegram.org",
+    "discord.com",
+    "gateway.discord.gg",
+    "hermes-agent.github.io",
+    "nousresearch.com",
+    "nousresearch.github.io",
+    "pypi.org",
+    "files.pythonhosted.org"
+  ]
+}

@@ -1,0 +1,184 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# GBrain (garrytan/gbrain, MIT) on bun, both pinned in image/versions.toml
+# and checked (sha256) on the build machine before they get here. Every
+# image carries:
+#   * /opt/bun/bin/bun and /opt/gbrain (source + locked dependencies),
+#     root-owned and read-only to the agent; /usr/local/bin/gbrain
+#   * an empty, keyword-only brain in the platform's data folder
+#     ($GBRAIN_HOME/.gbrain; local backups include it)
+#   * gbrain.service (loopback 127.0.0.1:<port>, as the agent, in
+#     deputyos-workloads.slice), installed but not enabled
+#   * gbrain-setup.service: on the first boot, `deputyctl gbrain setup`
+#     creates this agent's own token, adds GBrain's instructions, wires the
+#     MCP server into the platform and starts gbrain.service (for platforms
+#     deputyctl supports). No token is baked into the image.
+# Nothing is downloaded at runtime.
+
+- name: Set GBrain facts  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    gbrain_bun_zip: "bun-linux-{{ 'aarch64' if deputyos_arch == 'aarch64' else 'x64' }}.zip"
+    gbrain_tarball: "gbrain-{{ deputyos_versions.gbrain.commit }}.tar.gz"
+    gbrain_data_dir: >-
+      {{ {'hermes': '/home/agent/.hermes', 'openclaw': '/home/agent/.openclaw',
+          'zeroclaw': '/home/agent/.zeroclaw'}[deputyos_profile] }}
+    gbrain_env:
+      GBRAIN_SELF_UPGRADE_MODE: "off"
+      GBRAIN_NO_AUTOPILOT_INSTALL: "1"
+      GBRAIN_NO_REEMBED: "1"
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0"
+      DO_NOT_TRACK: "1"
+
+- name: Install unzip (bun ships as a zip)
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+
+- name: Create bun and GBrain folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ deputyos_bun_root }}/bin"
+    - "{{ deputyos_gbrain_root }}"
+
+- name: Copy the pinned bun and GBrain archives
+  ansible.builtin.copy:
+    src: "{{ deputyos_downloads_dir }}/{{ item }}"
+    dest: "/tmp/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - "{{ gbrain_bun_zip }}"
+    - "{{ gbrain_tarball }}"
+
+- name: Install bun
+  ansible.builtin.shell:
+    cmd: >-
+      set -euo pipefail;
+      rm -rf /tmp/bun-unpacked;
+      unzip -q /tmp/{{ gbrain_bun_zip }} -d /tmp/bun-unpacked;
+      install -o root -g root -m 0755 /tmp/bun-unpacked/*/bun {{ deputyos_bun_root }}/bin/bun;
+      rm -rf /tmp/bun-unpacked
+    executable: /bin/bash
+    creates: "{{ deputyos_bun_root }}/bin/bun"
+
+- name: Check bun runs
+  ansible.builtin.command: "{{ deputyos_bun_root }}/bin/bun --version"
+  register: _gbrain_bun_version  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: _gbrain_bun_version.stdout != deputyos_versions.bun.version
+
+- name: Unpack GBrain's source (agent-owned while its dependencies install)
+  ansible.builtin.command:
+    cmd: >-
+      tar -xzf /tmp/{{ gbrain_tarball }} -C {{ deputyos_gbrain_root }}
+      --strip-components=1 --no-same-owner
+    creates: "{{ deputyos_gbrain_root }}/src/cli.ts"
+
+- name: Hand GBrain's folder to the agent for the dependency install
+  ansible.builtin.file:
+    path: "{{ deputyos_gbrain_root }}"
+    owner: agent
+    group: agent
+    recurse: true
+
+- name: Install GBrain's locked dependencies (as the agent, no install scripts)
+  ansible.builtin.command:
+    cmd: >-
+      {{ deputyos_bun_root }}/bin/bun install
+      --frozen-lockfile --production --ignore-scripts
+    chdir: "{{ deputyos_gbrain_root }}"
+    creates: "{{ deputyos_gbrain_root }}/node_modules"
+  become: true
+  become_user: agent
+  environment:
+    HOME: /home/agent
+    BUN_INSTALL_CACHE_DIR: /tmp/gbrain-bun-cache
+    GBRAIN_NO_AUTOPILOT_INSTALL: "1"
+    DO_NOT_TRACK: "1"
+  register: _gbrain_deps  # noqa: var-naming[no-role-prefix]
+  retries: 3
+  delay: 10
+  until: _gbrain_deps is success
+
+- name: Remove the install caches and archives
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /tmp/gbrain-bun-cache
+    - "/tmp/{{ gbrain_bun_zip }}"
+    - "/tmp/{{ gbrain_tarball }}"
+
+- name: Record the pinned versions
+  ansible.builtin.copy:
+    dest: "{{ deputyos_gbrain_root }}/.deputyos-version"
+    content: "gbrain {{ deputyos_versions.gbrain.version }} bun {{ deputyos_versions.bun.version }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Make GBrain root-owned and read-only to the agent (what runs is what was checked)
+  ansible.builtin.shell:
+    cmd: >-
+      chown -R root:root {{ deputyos_gbrain_root }} &&
+      chmod -R go-w {{ deputyos_gbrain_root }}
+  changed_when: true
+
+- name: Install the gbrain command
+  ansible.builtin.copy:
+    dest: /usr/local/bin/gbrain
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Managed by deputyOS CE. GBrain for this agent's brain; run it as the
+      # agent user (sudo -u agent gbrain ...) so the brain stays agent-owned.
+      # The brain's single-writer database is held by gbrain.service while it
+      # runs: stop it first for imports.
+      export GBRAIN_HOME="${GBRAIN_HOME:-{{ gbrain_data_dir }}}"
+      export GBRAIN_SELF_UPGRADE_MODE=off GBRAIN_NO_AUTOPILOT_INSTALL=1 GBRAIN_NO_REEMBED=1
+      export BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 DO_NOT_TRACK=1
+      exec {{ deputyos_bun_root }}/bin/bun {{ deputyos_gbrain_root }}/src/cli.ts "$@"
+
+- name: Create the empty brain (keyword-only, no embedding provider)
+  ansible.builtin.command:
+    cmd: "{{ deputyos_bun_root }}/bin/bun {{ deputyos_gbrain_root }}/src/cli.ts init --pglite --no-embedding"
+    chdir: "{{ gbrain_data_dir }}"
+    creates: "{{ gbrain_data_dir }}/.gbrain/config.json"
+  become: true
+  become_user: agent
+  environment: "{{ gbrain_env | combine({'HOME': '/home/agent', 'GBRAIN_HOME': gbrain_data_dir}) }}"
+
+- name: Turn GBrain's self-upgrade off
+  ansible.builtin.command:
+    cmd: "{{ deputyos_bun_root }}/bin/bun {{ deputyos_gbrain_root }}/src/cli.ts config set self_upgrade.mode off"
+    chdir: "{{ gbrain_data_dir }}"
+  become: true
+  become_user: agent
+  environment: "{{ gbrain_env | combine({'HOME': '/home/agent', 'GBRAIN_HOME': gbrain_data_dir}) }}"
+  changed_when: true
+
+- name: Install gbrain.service and gbrain-setup.service
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - gbrain.service
+    - gbrain-setup.service
+  notify: Reload systemd
+
+- name: Enable the first-boot GBrain setup
+  ansible.builtin.systemd:
+    name: gbrain-setup.service
+    enabled: true
+    daemon_reload: true

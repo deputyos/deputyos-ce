@@ -1,0 +1,96 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# deputyOS CE image. Order matters:
+#   1. security baseline (agent user, deputyctl, firewall, hardening)
+#   2. local services: mDNS and name resolution, local backups, the setup
+#      wizard and chat, hooks, drive mounts, the egress firewall
+#   3. hardware variant (QEMU or WSL2)
+#   4. the agent platform (Hermes, OpenClaw or ZeroClaw)
+#   5. GBrain, wired into the platform
+# Nothing here reaches a deputyOS service: there is no account, tunnel,
+# private network, update feed or resident management agent.
+
+- name: Assert required role variables are set
+  ansible.builtin.assert:
+    that:
+      - deputyos_hw in deputyos_supported_hw
+      - deputyos_profile in deputyos_supported_profiles
+      - deputyos_versions.hermes.version | length > 0
+      - deputyos_versions.openclaw.version | length > 0
+      - deputyos_versions.zeroclaw.version | length > 0
+      - deputyos_versions.gbrain.commit | length > 0
+    fail_msg: >-
+      deputyos_hw (one of {{ deputyos_supported_hw }}), deputyos_profile (one
+      of {{ deputyos_supported_profiles }}) and the pinned versions must be
+      set. Build with scripts/build-image.sh, which passes them.
+
+- name: Ensure /usr/local/lib/deputyos exists
+  ansible.builtin.file:
+    path: /usr/local/lib/deputyos
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Apply security baseline
+  ansible.builtin.import_tasks: security-baseline.yml
+
+- name: Record the image kind
+  ansible.builtin.copy:
+    dest: "{{ deputyos_etc_dir }}/image-kind"
+    content: "community\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Apply networking baseline (mDNS, name resolution)
+  ansible.builtin.import_tasks: networking-baseline.yml
+
+- name: Apply local backup baseline
+  ansible.builtin.import_tasks: backup-baseline.yml
+
+- name: Apply wizard baseline (setup wizard and chat)
+  ansible.builtin.import_tasks: wizard-baseline.yml
+
+- name: Apply hooks baseline (/etc/deputyos/hooks.d)
+  ansible.builtin.import_tasks: hooks-baseline.yml
+
+- name: Apply mounts baseline (local folders and removable drives)
+  ansible.builtin.import_tasks: mounts-baseline.yml
+
+- name: Apply per-platform egress defaults
+  ansible.builtin.import_tasks: network-defaults.yml
+
+- name: Apply egress firewall baseline
+  ansible.builtin.import_tasks: network-baseline.yml
+
+- name: Apply workloads baseline (slice, platform commands, manual updates)
+  ansible.builtin.import_tasks: workloads-baseline.yml
+
+- name: Apply qemu-x86_64 variant
+  ansible.builtin.import_tasks: variant-qemu-x86_64.yml
+  when: deputyos_hw == "qemu-x86_64"
+
+- name: Apply qemu-aarch64 variant
+  ansible.builtin.import_tasks: variant-qemu-aarch64.yml
+  when: deputyos_hw == "qemu-aarch64"
+
+- name: Apply wsl2 variant
+  ansible.builtin.import_tasks: variant-wsl2.yml
+  when: deputyos_hw == "wsl2"
+
+- name: Apply Hermes profile
+  ansible.builtin.import_tasks: profile-hermes.yml
+  when: deputyos_profile == "hermes"
+
+- name: Apply OpenClaw profile
+  ansible.builtin.import_tasks: profile-openclaw.yml
+  when: deputyos_profile == "openclaw"
+
+- name: Apply ZeroClaw profile
+  ansible.builtin.import_tasks: profile-zeroclaw.yml
+  when: deputyos_profile == "zeroclaw"
+
+- name: Apply GBrain (long-term memory over MCP on loopback)
+  ansible.builtin.import_tasks: gbrain.yml
+  when: deputyos_gbrain_enabled | bool

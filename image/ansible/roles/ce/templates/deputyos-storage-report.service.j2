@@ -1,0 +1,22 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. Measures what the agent's disk is used for, for the
+# host (started on demand; read-only).
+[Unit]
+Description=deputyOS disk use report
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/deputyctl storage report --output /var/lib/deputyos/storage.json
+TimeoutStartSec=5min
+User=root
+Group=root
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/deputyos
+ProtectKernelModules=true
+ProtectKernelLogs=true
+StandardOutput=null
+StandardError=journal

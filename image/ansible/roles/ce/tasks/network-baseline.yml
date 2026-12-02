@@ -1,0 +1,97 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Egress firewall. /etc/deputyos/network-policy.json is the single source of
+# truth (open by default, empty allow-list); deputyos-network-apply.service
+# re-renders the `inet deputyos` nftables table from it on every boot, so a
+# rule injected at runtime does not survive a reboot. ufw keeps its own
+# tables: nftables.conf never flushes the whole ruleset.
+
+- name: "Network: default policy (open, empty allow-list)"
+  ansible.builtin.copy:
+    dest: "{{ deputyos_etc_dir }}/network-policy.json"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+    content: |
+      {
+        "mode": "open",
+        "allow_hosts": [],
+        "set_at_build_time": false
+      }
+
+- name: "Network: install nftables"
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: "Network: firewall folder"
+  ansible.builtin.file:
+    path: "{{ deputyos_etc_dir }}/firewall.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Network: nftables loads only the deputyOS firewall (no flush ruleset)"
+  # Must match what `deputyctl network apply` writes when it differs.
+  ansible.builtin.copy:
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/usr/sbin/nft -f
+      # Managed by deputyOS. Loads the deputyOS firewall at boot; ufw keeps its own
+      # tables. Edit the policy with `deputyctl network`, not this file.
+      include "/etc/deputyos/firewall.d/*.nft"
+
+- name: "Network: nftables drop-in folder"
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Network: stopping nftables removes only the deputyOS table"
+  # Debian's unit runs `nft flush ruleset` on stop, which would take ufw's
+  # rules with it.
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/deputyos.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStop=
+      ExecStop=-/usr/sbin/nft delete table inet deputyos
+
+- name: "Network: load the firewall at boot"
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    daemon_reload: true
+
+- name: "Network: install the boot re-applier"
+  ansible.builtin.copy:
+    src: ../../../../scripts/runtime/deputyos-network-apply.sh
+    dest: /usr/local/lib/deputyos/deputyos-network-apply.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Network: install deputyos-network-apply.service"
+  ansible.builtin.template:
+    src: deputyos-network-apply.service.j2
+    dest: /etc/systemd/system/deputyos-network-apply.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: "Network: enable deputyos-network-apply.service"
+  ansible.builtin.systemd:
+    name: deputyos-network-apply.service
+    enabled: true
+    daemon_reload: true

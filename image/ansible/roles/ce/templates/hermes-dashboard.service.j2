@@ -1,0 +1,59 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{# Hermes web dashboard (config, API keys, sessions), loopback only. The owner
+   reaches it through the wizard's signed-in app proxy (port 8089); it is
+   never bound to a public address. Same hardening
+   as hermes-gateway.service.j2. #}
+[Unit]
+Description=Hermes Agent web dashboard (deputyOS CE)
+Documentation=https://github.com/NousResearch/hermes-agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Slice=deputyos-workloads.slice
+User=agent
+Group=agent
+WorkingDirectory={{ hermes_data_dir }}
+EnvironmentFile=-/etc/deputyos/secrets.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart={{ hermes_install_root }}/.venv/bin/hermes dashboard --skip-build --no-open --host 127.0.0.1 --port {{ hermes_dashboard_port }}
+Restart=always
+RestartSec=5
+
+# Hardening.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={{ hermes_data_dir }} /etc/deputyos
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+# Hermes' skill sandbox unshares user/ipc/uts/net; we still block mount,
+# cgroup, and pid namespaces to keep escape surface small.
+RestrictNamespaces=~mnt cgroup pid
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# Hermes is interpreted Python (no JIT), so MDWX stays on.
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount
+# Skill sandbox child processes need namespace-creating syscalls.
+SystemCallFilter=unshare clone clone3 setns
+# Hermes 0.19 chowns files it writes in its own data dir; @privileged above
+# removed the chown family. NoNewPrivileges keeps this to files it owns.
+SystemCallFilter=@chown
+
+# AppArmor profile is loaded by the apparmor.service unit; attachment is by
+# the binary path declared in /etc/apparmor.d/deputyos.hermes.
+
+[Install]
+WantedBy=multi-user.target

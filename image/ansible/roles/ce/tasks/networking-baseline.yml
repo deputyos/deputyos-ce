@@ -1,0 +1,91 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Networking baseline: only what works on the local network.
+#   1. mDNS through avahi (<deputyos_mdns_hostname>.local), QEMU targets only
+#      (WSL2 shares the Windows network and has no link-local LAN of its own).
+#   2. Name resolution through systemd-resolved on QEMU targets.
+# There is no tunnel, private network or remote access in CE.
+
+- name: Install avahi
+  ansible.builtin.apt:
+    name:
+      - avahi-daemon
+      - avahi-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: deputyos_hw != "wsl2"
+
+- name: Configure avahi-daemon (host name, no reflector, no wide-area)
+  ansible.builtin.copy:
+    dest: /etc/avahi/avahi-daemon.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by deputyOS CE.
+      [server]
+      host-name={{ deputyos_mdns_hostname }}
+      domain-name=local
+      use-ipv4=yes
+      use-ipv6=yes
+      ratelimit-interval-usec=1000000
+      ratelimit-burst=1000
+
+      [wide-area]
+      enable-wide-area=no
+
+      [publish]
+      publish-addresses=yes
+      publish-hinfo=no
+      publish-workstation=yes
+      publish-domain=yes
+
+      [reflector]
+      enable-reflector=no
+
+      [rlimits]
+      rlimit-core=0
+      rlimit-data=8388608
+      rlimit-fsize=0
+      rlimit-nofile=768
+      rlimit-stack=8388608
+      rlimit-nproc=3
+  notify: Reload Avahi
+  when: deputyos_hw != "wsl2"
+
+- name: Publish the wizard over mDNS
+  ansible.builtin.template:
+    src: avahi-deputyos.service.j2
+    dest: /etc/avahi/services/deputyos.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Avahi
+  when: deputyos_hw != "wsl2"
+
+- name: Enable avahi-daemon
+  ansible.builtin.service:
+    name: avahi-daemon
+    enabled: true
+  when: deputyos_hw != "wsl2"
+
+- name: Allow mDNS through ufw (5353/udp)
+  ansible.builtin.command: ufw allow 5353/udp
+  changed_when: false
+  when: deputyos_hw != "wsl2"
+
+- name: Use systemd-resolved for name resolution
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    enabled: true
+    state: started
+  when: deputyos_hw in ['qemu-x86_64', 'qemu-aarch64']
+
+- name: Point /etc/resolv.conf at the systemd-resolved stub
+  ansible.builtin.file:
+    src: /run/systemd/resolve/stub-resolv.conf
+    dest: /etc/resolv.conf
+    state: link
+    force: true
+  when: deputyos_hw in ['qemu-x86_64', 'qemu-aarch64']

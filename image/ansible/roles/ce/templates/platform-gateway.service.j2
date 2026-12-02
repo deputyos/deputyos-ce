@@ -1,0 +1,65 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{# The main service of a tool-using agent platform (nanobot, ZeroClaw,
+   OpenHands). Variables, set by tasks/profile-<id>.yml:
+     pg_description   e.g. "nanobot gateway"
+     pg_docs          upstream URL
+     pg_workdir       the platform's data dir
+     pg_exec          ExecStart command line
+     pg_environment   list of "NAME=value" (non-secret)
+     pg_env_files     extra EnvironmentFile paths (optional)
+     pg_rw_paths      extra ReadWritePaths besides the agent home
+   The platform runs commands for the owner (shell, git, interpreters), so
+   it may write the agent home, its own install tree and private /tmp;
+   the rest of the system is read-only. #}
+[Unit]
+Description={{ pg_description }} (deputyOS CE)
+Documentation={{ pg_docs }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Slice=deputyos-workloads.slice
+User=agent
+Group=agent
+WorkingDirectory={{ pg_workdir }}
+Environment=HOME=/home/agent
+{% for line in pg_environment | default([]) %}
+Environment={{ line }}
+{% endfor %}
+EnvironmentFile=-/etc/deputyos/secrets.env
+{% for file in pg_env_files | default([]) %}
+EnvironmentFile=-{{ file }}
+{% endfor %}
+# Resource tuning from the host.
+EnvironmentFile=-/etc/deputyos/tune.env
+ExecStart={{ pg_exec }}
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/agent {{ (pg_rw_paths | default([])) | join(' ') }}
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount
+# Tools the agent runs (git, package managers) set ownership of their own files.
+SystemCallFilter=@chown
+
+[Install]
+WantedBy=multi-user.target

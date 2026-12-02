@@ -1,0 +1,143 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Hermes Agent (NousResearch/hermes-agent, MIT), pinned from
+# image/versions.toml. When this finishes the image has:
+#   * /opt/deputyos/profiles/hermes/.venv with hermes-agent[<extras>]==<version>
+#   * /home/agent/.hermes/{memory,skills} (0700)
+#   * hermes-gateway.service and hermes-dashboard.service (enabled, not started)
+#   * /etc/apparmor.d/deputyos.hermes
+# Its sandbox needs unprivileged user namespaces: templates/90-deputyos.conf.j2
+# turns them on for Hermes images.
+# The build fails if Hermes does not install: there is no stub.
+
+- name: Set Hermes facts  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    hermes_install_root: /opt/deputyos/profiles/hermes
+    hermes_data_dir: /home/agent/.hermes
+    hermes_unit_name: hermes-gateway.service
+    hermes_entrypoint: /opt/deputyos/profiles/hermes/.venv/bin/hermes gateway run
+    hermes_dashboard_port: 9119
+    hermes_python_version: "{{ deputyos_versions.hermes.python }}"
+    hermes_requirement: "hermes-agent[{{ deputyos_versions.hermes.extras }}]=={{ deputyos_versions.hermes.version }}"
+
+- name: Create Hermes folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: agent
+    group: agent
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ hermes_install_root }}", mode: "0755"}
+    - {path: "{{ hermes_data_dir }}", mode: "0700"}
+    - {path: "{{ hermes_data_dir }}/memory", mode: "0700"}
+    - {path: "{{ hermes_data_dir }}/skills", mode: "0700"}
+
+- name: Create the Hermes channels folder (the wizard fills it)
+  ansible.builtin.file:
+    path: /etc/deputyos/hermes/channels.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install Python and Hermes build dependencies
+  ansible.builtin.apt:
+    name:
+      - "python{{ hermes_python_version }}"
+      - "python{{ hermes_python_version }}-venv"
+      - "python{{ hermes_python_version }}-dev"
+      - build-essential
+      - libsqlite3-dev
+      - ca-certificates
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the Hermes virtualenv
+  ansible.builtin.command:
+    cmd: "python{{ hermes_python_version }} -m venv {{ hermes_install_root }}/.venv"
+    creates: "{{ hermes_install_root }}/.venv/bin/python3"
+  become: true
+  become_user: agent
+  environment:
+    HOME: /home/agent
+
+- name: Install Hermes Agent (pinned)  # noqa: name[template]
+  ansible.builtin.command:
+    cmd: >-
+      {{ hermes_install_root }}/.venv/bin/pip install
+      --no-input --disable-pip-version-check --no-cache-dir
+      '{{ hermes_requirement }}'
+    creates: "{{ hermes_install_root }}/.venv/bin/hermes"
+  become: true
+  become_user: agent
+  environment:
+    HOME: /home/agent
+  register: _hermes_install  # noqa: var-naming[no-role-prefix]
+  retries: 3
+  delay: 10
+  until: _hermes_install is success
+
+- name: Check the installed Hermes version
+  ansible.builtin.command:
+    cmd: "{{ hermes_install_root }}/.venv/bin/pip show hermes-agent"
+  register: _hermes_show  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: >-
+    _hermes_show.rc != 0 or
+    ('Version: ' ~ deputyos_versions.hermes.version) not in _hermes_show.stdout
+
+- name: Link the hermes command into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ hermes_install_root }}/.venv/bin/hermes"
+    dest: /usr/local/bin/hermes
+    state: link
+    force: true
+
+- name: Install Hermes units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - hermes-gateway.service
+    - hermes-dashboard.service
+  notify: Reload systemd
+
+- name: Enable Hermes units (started on first boot)
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    daemon_reload: true
+  loop:
+    - hermes-gateway.service
+    - hermes-dashboard.service
+
+- name: Install the Hermes AppArmor profile
+  ansible.builtin.copy:
+    src: apparmor/deputyos.hermes
+    dest: /etc/apparmor.d/deputyos.hermes
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload AppArmor
+
+- name: Check the Hermes AppArmor profile parses
+  ansible.builtin.command:
+    cmd: apparmor_parser -Q -K /etc/apparmor.d/deputyos.hermes
+  changed_when: false
+
+- name: Record what was baked (read by deputyctl version)
+  ansible.builtin.copy:
+    dest: "{{ hermes_install_root }}/.bake-meta"
+    owner: agent
+    group: agent
+    mode: "0644"
+    content: |
+      python_version={{ hermes_python_version }}
+      version={{ deputyos_versions.hermes.version }}
+      baked_at={{ ansible_date_time.iso8601 }}
+      stub=false

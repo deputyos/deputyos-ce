@@ -1,0 +1,13 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Per-platform egress defaults: the hosts its AI providers and channels
+# need. `deputyctl network mode whitelist` starts from this list; the owner
+# edits it with `deputyctl network allow add/remove`. No deputyOS hosts.
+
+- name: "Network defaults: copy the list for {{ deputyos_profile }}"
+  ansible.builtin.copy:
+    src: "network-defaults.{{ deputyos_profile }}.json"
+    dest: "{{ deputyos_etc_dir }}/network-defaults.json"
+    owner: root
+    group: root
+    mode: "0644"

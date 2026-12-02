@@ -1,0 +1,34 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# WSL2: Windows supplies the kernel, so nothing kernel or boot related here.
+# image/scripts/wsl2-rootfs.sh turns the baked system into a distro after
+# the role (no kernel, bootloader, cloud-init or guest agent; /etc/wsl.conf;
+# the agent's own network namespace from image/wsl/rootfs).
+
+- name: Set wsl2 facts
+  ansible.builtin.set_fact:
+    deputyos_target_ram_mb: 8192
+    deputyos_target_storage_class: "ntfs"
+
+- name: Mark the image as WSL2-hosted
+  ansible.builtin.copy:
+    dest: "{{ deputyos_etc_dir }}/host"
+    owner: root
+    group: root
+    mode: "0644"
+    content: "wsl2\n"
+
+- name: Keep sshd off on WSL2 (WSL would forward it to Windows localhost)
+  ansible.builtin.service:
+    name: ssh
+    enabled: false
+
+- name: Keep rpcbind off on WSL2
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    masked: true
+  loop:
+    - rpcbind.socket
+    - rpcbind.service
+  failed_when: false

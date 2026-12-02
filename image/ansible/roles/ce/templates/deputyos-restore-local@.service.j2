@@ -1,0 +1,20 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. Restores the local backup named by the instance
+# (/var/lib/deputyos/backups/%i.age): stops the agent platform, sets the
+# current data aside as *.pre-restore-<time>, places the backup and starts
+# the platform again. Any failure puts everything back.
+[Unit]
+Description=deputyOS restore of backup %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/deputyctl restore local --snapshot %i --yes
+TimeoutStartSec=2h
+User=root
+Group=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+StandardOutput=journal
+StandardError=journal

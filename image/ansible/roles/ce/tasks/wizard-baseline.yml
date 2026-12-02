@@ -1,0 +1,61 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# The setup wizard and chat (deputywizard, built from crates/ce-wizard).
+# It runs on every boot in token mode: the host signs in with a one-time
+# grant it writes to /run/deputyos/desktop-launch.json through the QEMU
+# guest agent (or wsl.exe), then opens http://localhost:<port>/?token=...
+# There is no account owner mode and no remote wizard in CE.
+
+- name: Stat staged deputywizard binary
+  ansible.builtin.stat:
+    path: "{{ deputyos_deputywizard_path }}"
+  register: deputyos_deputywizard_stat
+  delegate_to: localhost
+  become: false
+
+- name: Fail clearly if deputywizard is not staged
+  ansible.builtin.assert:
+    that: deputyos_deputywizard_stat.stat.exists
+    fail_msg: >-
+      No deputywizard at {{ deputyos_deputywizard_path }}. Build with
+      scripts/build-image.sh, which builds crates/ce-wizard and stages it.
+
+- name: Install deputywizard
+  ansible.builtin.copy:
+    src: "{{ deputyos_deputywizard_path }}"
+    dest: /usr/local/bin/deputywizard
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install deputywizard.service
+  ansible.builtin.template:
+    src: deputywizard.service.j2
+    dest: /etc/systemd/system/deputywizard.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Enable deputywizard.service
+  ansible.builtin.systemd:
+    name: deputywizard.service
+    enabled: true
+    daemon_reload: true
+
+- name: Install the QR-on-console unit (QEMU targets)
+  ansible.builtin.template:
+    src: deputyos-qr-on-tty.service.j2
+    dest: /etc/systemd/system/deputyos-qr-on-tty.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+  when: deputyos_hw != "wsl2"
+
+- name: Enable the QR-on-console unit (QEMU targets)
+  ansible.builtin.systemd:
+    name: deputyos-qr-on-tty.service
+    enabled: true
+    daemon_reload: true
+  when: deputyos_hw != "wsl2"

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Runs in the agent's namespace (service.d drop-in) and passes connections
+# from deputyos-wsl-app.socket to the App proxy there.
+[Unit]
+Description=deputyOS App proxy for Windows (proxy)
+Requires=deputyos-wsl-app.socket
+After=deputyos-wsl-app.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:8089
+DynamicUser=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

@@ -1,0 +1,72 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+#include <tunables/global>
+
+# AppArmor profile for {{ aa_display_name }}, baked by the deputyOS CE image role.
+# Path: /etc/apparmor.d/deputyos.{{ aa_profile_id }}
+# Reload after edit: apparmor_parser -r /etc/apparmor.d/deputyos.{{ aa_profile_id }}
+#
+# {{ aa_display_name }} is a tool-using agent: it runs shell commands, git and
+# interpreters on the owner's behalf inside this single-purpose machine. The
+# profile therefore lets it read the system and run system programs, write
+# only the agent user's home, its own install tree and temporary files, and
+# never touch credentials, other users, kernel modules or raw devices.
+
+profile deputyos.{{ aa_profile_id }} {{ aa_binary }} flags=(enforce, attach_disconnected) {
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
+  #include <abstractions/openssl>
+  #include <abstractions/python>
+
+  # Read the system; run its programs (tools) under this same profile.
+  /                                   r,
+  /**                                 r,
+  /usr/**                             mrix,
+  /bin/**                             mrix,
+  /sbin/**                            mrix,
+  /usr/local/bin/*                    mrix,
+  /opt/deputyos/profiles/{{ aa_profile_id }}/**   mrwkix,
+  /home/agent/                        r,
+  owner /home/agent/**                mrwlkix,
+  owner /tmp/**                       rwlk,
+  owner /var/tmp/**                   rwlk,
+  owner /dev/shm/**                   rwlk,
+  /dev/null                           rw,
+  /dev/zero                           r,
+  /dev/urandom                        r,
+  /dev/tty                            rw,
+  /dev/pts/*                          rw,
+  /dev/ptmx                           rw,
+  owner /proc/@{pid}/**               rw,
+
+  # deputyOS shared config: readable; the secrets file only by this service.
+  /etc/deputyos/**                    r,
+
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  network unix stream,
+  network unix dgram,
+  network netlink raw,
+
+  deny capability sys_module,
+  deny capability sys_rawio,
+  deny capability sys_admin,
+  deny capability dac_override,
+  deny capability dac_read_search,
+  deny capability mac_admin,
+  deny capability mac_override,
+  deny /etc/shadow                    rwlk,
+  deny /etc/gshadow                   rwlk,
+  deny /etc/sudoers                   rwlk,
+  deny /etc/sudoers.d/**              rwlk,
+  deny /etc/deputyos/backup-recovery-key rwlk,
+  deny /etc/deputyos/ssh/**           rwlk,
+  deny /root/**                       rwlk,
+  deny /home/[^a]*/**                 rwlk,
+  deny /var/lib/deputyos/backups/**   rwlk,
+
+  signal (send,receive) peer=deputyos.{{ aa_profile_id }},
+  ptrace (read,trace)   peer=deputyos.{{ aa_profile_id }},
+  /mnt/deputyos/**                     rwk,
+}

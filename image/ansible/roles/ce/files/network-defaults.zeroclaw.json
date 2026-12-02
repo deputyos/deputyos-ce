@@ -1,0 +1,18 @@
+{
+  "profile": "zeroclaw",
+  "mode": "open",
+  "allow_hosts": [
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "api.openrouter.ai",
+    "openrouter.ai",
+    "api.telegram.org",
+    "discord.com",
+    "gateway.discord.gg",
+    "github.com",
+    "api.github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com"
+  ]
+}

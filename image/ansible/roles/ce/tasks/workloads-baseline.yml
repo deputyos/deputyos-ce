@@ -1,0 +1,38 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Where the agent platform runs and how it is updated.
+#   * deputyos-workloads.slice: every platform unit (and GBrain) runs in it,
+#     so the host can see and cap the agent's resources in one place.
+#   * Updates are manual only: `deputyctl update` (platform). No timer, no
+#     update feed.
+#   * The platform's own command is on every shell's PATH.
+
+- name: "Workloads: install deputyos-workloads.slice"
+  ansible.builtin.template:
+    src: deputyos-workloads.slice.j2
+    dest: /etc/systemd/system/deputyos-workloads.slice
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: "Workloads: updates are manual"
+  ansible.builtin.copy:
+    dest: "{{ deputyos_etc_dir }}/auto-update"
+    content: "{{ deputyos_auto_update_mode }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Workloads: put the platform's own command on the PATH"
+  ansible.builtin.copy:
+    dest: /etc/profile.d/deputyos-platform.sh
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by deputyOS CE.
+      for dir in /opt/deputyos/profiles/*/node_modules/.bin /opt/deputyos/profiles/*/.venv/bin /opt/deputyos/profiles/zeroclaw; do
+        [ -d "$dir" ] && case ":$PATH:" in *":$dir:"*) ;; *) PATH="$PATH:$dir" ;; esac
+      done
+      export PATH

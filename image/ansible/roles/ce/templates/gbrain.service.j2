@@ -1,0 +1,45 @@
+{# SPDX-License-Identifier: Apache-2.0
+   Same content as ce-ctl's gbrain::service_unit(); `deputyctl gbrain setup`
+   enables and starts it. #}
+# Written by the deputyOS CE image (deputyctl gbrain setup enables it).
+[Unit]
+Description=GBrain memory for this agent
+After=network.target
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+Slice=deputyos-workloads.slice
+WorkingDirectory={{ gbrain_data_dir }}
+Environment=HOME=/home/agent
+Environment=GBRAIN_HOME={{ gbrain_data_dir }}
+{% for key, value in gbrain_env.items() %}
+Environment={{ key }}={{ value }}
+{% endfor %}
+ExecStart={{ deputyos_bun_root }}/bin/bun {{ deputyos_gbrain_root }}/src/cli.ts serve --http --bind 127.0.0.1 --port {{ deputyos_gbrain_port }} --surface starter --advertise verbs --suppress-bootstrap-token
+Restart=on-failure
+RestartSec=5
+# GBrain exits 143 when stopped: a clean stop, not a failure.
+SuccessExitStatus=143
+# Keyword search needs no network: only loopback, so nothing in the brain
+# can leave this machine through it.
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={{ gbrain_data_dir }}
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

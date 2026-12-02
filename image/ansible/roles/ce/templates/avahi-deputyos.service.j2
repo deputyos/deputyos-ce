@@ -1,0 +1,22 @@
+<?xml version="1.0" standalone='no'?><!--*-nxml-*-->
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!--
+  SPDX-License-Identifier: Apache-2.0
+  Managed by deputyOS CE. Publishes SSH and the setup wizard under
+  {{ deputyos_mdns_hostname }}.local on the local network.
+-->
+<service-group>
+  <name replace-wildcards="yes">deputyOS CE on %h</name>
+
+  <service>
+    <type>_workstation._tcp</type>
+    <port>22</port>
+  </service>
+
+  <service>
+    <type>_http._tcp</type>
+    <port>{{ deputyos_wizard_port }}</port>
+    <txt-record>path=/</txt-record>
+    <txt-record>deputyos=wizard</txt-record>
+  </service>
+</service-group>

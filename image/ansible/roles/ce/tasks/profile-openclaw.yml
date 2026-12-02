@@ -1,0 +1,165 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# OpenClaw (openclaw on npm, MIT) on Node.js, both pinned from
+# image/versions.toml. When this finishes the image has:
+#   * Node.js in /usr/local (official tarball, sha256 checked on the build
+#     machine)
+#   * /opt/deputyos/profiles/openclaw/node_modules/openclaw@<version>
+#   * /home/agent/.openclaw (0700)
+#   * openclaw-gateway.service (enabled, not started)
+#   * /etc/apparmor.d/deputyos.openclaw
+# The build fails if OpenClaw does not install: there is no stub.
+
+- name: Set OpenClaw facts  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    openclaw_install_root: /opt/deputyos/profiles/openclaw
+    openclaw_data_dir: /home/agent/.openclaw
+    openclaw_unit_name: openclaw-gateway.service
+    openclaw_entrypoint: "openclaw gateway --port 8080 --bind loopback --allow-unconfigured"
+    openclaw_node_tarball: >-
+      node-v{{ deputyos_versions.node.version }}-linux-{{ 'arm64' if deputyos_arch == 'aarch64' else 'x64' }}.tar.xz
+
+- name: Create OpenClaw folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: agent
+    group: agent
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ openclaw_install_root }}", mode: "0755"}
+    - {path: "{{ openclaw_data_dir }}", mode: "0700"}
+
+- name: Create the OpenClaw channels folder (the wizard fills it)
+  ansible.builtin.file:
+    path: /etc/deputyos/openclaw/channels.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install tools OpenClaw and its native modules need
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - xz-utils
+      - git
+    state: present
+
+- name: Copy the pinned Node.js tarball
+  ansible.builtin.copy:
+    src: "{{ deputyos_downloads_dir }}/{{ openclaw_node_tarball }}"
+    dest: "/tmp/{{ openclaw_node_tarball }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install Node.js into /usr/local
+  ansible.builtin.command:
+    cmd: >-
+      tar -xJf /tmp/{{ openclaw_node_tarball }} -C /usr/local
+      --strip-components=1 --no-same-owner
+      --exclude=CHANGELOG.md --exclude=README.md --exclude=LICENSE
+    creates: /usr/local/bin/node
+
+- name: Keep Node.js' licence with it
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail &&
+      mkdir -p /usr/share/doc/nodejs &&
+      tar -xJOf /tmp/{{ openclaw_node_tarball }} --wildcards '*/LICENSE'
+      > /usr/share/doc/nodejs/LICENSE
+    executable: /bin/bash
+    creates: /usr/share/doc/nodejs/LICENSE
+
+- name: Remove the Node.js tarball
+  ansible.builtin.file:
+    path: "/tmp/{{ openclaw_node_tarball }}"
+    state: absent
+
+- name: Check the installed Node.js version
+  ansible.builtin.command: /usr/local/bin/node --version
+  register: _openclaw_node  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: _openclaw_node.stdout != 'v' ~ deputyos_versions.node.version
+
+- name: Install OpenClaw (pinned)  # noqa: name[template]
+  ansible.builtin.command:
+    cmd: >-
+      /usr/local/bin/npm install --prefix {{ openclaw_install_root }}
+      --no-audit --no-fund --no-progress --omit=dev
+      openclaw@{{ deputyos_versions.openclaw.version }}
+    creates: "{{ openclaw_install_root }}/node_modules/openclaw/package.json"
+  become: true
+  become_user: agent
+  environment:
+    HOME: /home/agent
+    PATH: /usr/local/bin:/usr/bin:/bin
+    npm_config_cache: /tmp/openclaw-npm-cache
+    npm_config_update_notifier: "false"
+  register: _openclaw_install  # noqa: var-naming[no-role-prefix]
+  retries: 3
+  delay: 10
+  until: _openclaw_install is success
+
+- name: Remove npm's download cache
+  ansible.builtin.file:
+    path: /tmp/openclaw-npm-cache
+    state: absent
+
+- name: Check the installed OpenClaw version
+  ansible.builtin.command:
+    cmd: >-
+      /usr/local/bin/node -p
+      "require('{{ openclaw_install_root }}/node_modules/openclaw/package.json').version"
+  register: _openclaw_version  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: _openclaw_version.stdout != deputyos_versions.openclaw.version
+
+- name: Link the openclaw command into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ openclaw_install_root }}/node_modules/.bin/openclaw"
+    dest: /usr/local/bin/openclaw
+    state: link
+    force: true
+
+- name: Install openclaw-gateway.service
+  ansible.builtin.template:
+    src: openclaw-gateway.service.j2
+    dest: "/etc/systemd/system/{{ openclaw_unit_name }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Enable openclaw-gateway.service (started on first boot)
+  ansible.builtin.systemd:
+    name: "{{ openclaw_unit_name }}"
+    enabled: true
+    daemon_reload: true
+
+- name: Install the OpenClaw AppArmor profile
+  ansible.builtin.copy:
+    src: apparmor/deputyos.openclaw
+    dest: /etc/apparmor.d/deputyos.openclaw
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload AppArmor
+
+- name: Check the OpenClaw AppArmor profile parses
+  ansible.builtin.command:
+    cmd: apparmor_parser -Q -K /etc/apparmor.d/deputyos.openclaw
+  changed_when: false
+
+- name: Record what was baked (read by deputyctl version)
+  ansible.builtin.copy:
+    dest: "{{ openclaw_install_root }}/.bake-meta"
+    owner: agent
+    group: agent
+    mode: "0644"
+    content: |
+      node_version={{ deputyos_versions.node.version }}
+      version={{ deputyos_versions.openclaw.version }}
+      baked_at={{ ansible_date_time.iso8601 }}
+      stub=false

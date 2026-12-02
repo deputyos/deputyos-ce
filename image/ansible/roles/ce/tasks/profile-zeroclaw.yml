@@ -1,0 +1,153 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# ZeroClaw (zeroclaw-labs/zeroclaw, MIT OR Apache-2.0), pinned from
+# image/versions.toml. When this finishes the image has:
+#   * /opt/deputyos/profiles/zeroclaw/release/zeroclaw (the pinned release,
+#     sha256 checked), linked as .../zeroclaw, and its VERSION
+#   * /opt/deputyos/profiles/zeroclaw/install-release.sh (manual updates)
+#   * /home/agent/.zeroclaw/config.toml (gateway and dashboard on loopback,
+#     pairing and self-upgrade off; setup adds the AI service)
+#   * zeroclaw-gateway.service (enabled, not started)
+#   * /etc/apparmor.d/deputyos.zeroclaw
+
+- name: Set ZeroClaw facts  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    zeroclaw_install_root: /opt/deputyos/profiles/zeroclaw
+    zeroclaw_data_dir: /home/agent/.zeroclaw
+    zeroclaw_asset: "zeroclaw-{{ deputyos_arch }}-unknown-linux-gnu.tar.gz"
+    zeroclaw_sha256: "{{ deputyos_versions.zeroclaw[deputyos_arch ~ '_sha256'] }}"
+
+- name: Install ZeroClaw's tools
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - git
+      # The browser tool and audio, when enabled in ZeroClaw.
+      - libnss3
+      - libatk1.0-0
+      - libcups2
+      - libasound2
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create ZeroClaw folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: agent
+    group: agent
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ zeroclaw_install_root }}", mode: "0755"}
+    - {path: "{{ zeroclaw_data_dir }}", mode: "0700"}
+
+- name: Install the release installer
+  ansible.builtin.copy:
+    src: zeroclaw-install-release.sh
+    dest: "{{ zeroclaw_install_root }}/install-release.sh"
+    owner: agent
+    group: agent
+    mode: "0755"
+
+- name: Copy the pinned ZeroClaw release
+  ansible.builtin.copy:
+    src: "{{ deputyos_downloads_dir }}/{{ zeroclaw_asset }}"
+    dest: "/tmp/{{ zeroclaw_asset }}"
+    owner: agent
+    group: agent
+    mode: "0644"
+
+- name: Install ZeroClaw (pinned, sha256 checked)  # noqa: name[template]
+  ansible.builtin.command:
+    cmd: >-
+      {{ zeroclaw_install_root }}/install-release.sh
+      {{ deputyos_versions.zeroclaw.version }} /tmp/{{ zeroclaw_asset }} {{ zeroclaw_sha256 }}
+    creates: "{{ zeroclaw_install_root }}/VERSION"
+  become: true
+  become_user: agent
+  environment:
+    HOME: /home/agent
+
+- name: Remove the release tarball
+  ansible.builtin.file:
+    path: "/tmp/{{ zeroclaw_asset }}"
+    state: absent
+
+- name: Check ZeroClaw runs
+  ansible.builtin.command:
+    cmd: "{{ zeroclaw_install_root }}/zeroclaw --version"
+  changed_when: false
+
+- name: Link the zeroclaw command into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ zeroclaw_install_root }}/zeroclaw"
+    dest: /usr/local/bin/zeroclaw
+    state: link
+    force: true
+
+- name: Write ZeroClaw's starting configuration
+  ansible.builtin.copy:
+    dest: "{{ zeroclaw_data_dir }}/config.toml"
+    owner: agent
+    group: agent
+    mode: "0600"
+    force: false
+    content: |
+      # deputyOS CE starting configuration. ZeroClaw edits this file itself
+      # (and migrates it to its current schema); setup adds the AI service,
+      # whose key is passed in the environment (deputyos.env), never here.
+      schema_version = 3
+
+      [gateway]
+      host = "127.0.0.1"
+      port = 42617
+      # Only the wizard's signed-in app proxy reaches the dashboard.
+      require_pairing = false
+      # Updates are manual (deputyctl update), verified, with rollback.
+      check_updates = false
+      allow_self_upgrade = false
+
+- name: Install zeroclaw-gateway.service
+  ansible.builtin.template:
+    src: platform-gateway.service.j2
+    dest: /etc/systemd/system/zeroclaw-gateway.service
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    pg_description: ZeroClaw daemon
+    pg_docs: https://github.com/zeroclaw-labs/zeroclaw
+    pg_workdir: "{{ zeroclaw_data_dir }}"
+    pg_exec: "{{ zeroclaw_install_root }}/zeroclaw daemon"
+    pg_environment:
+      - NO_COLOR=1
+    pg_env_files:
+      - "{{ zeroclaw_data_dir }}/deputyos.env"
+    pg_rw_paths:
+      - "{{ zeroclaw_install_root }}"
+  notify: Reload systemd
+
+- name: Enable zeroclaw-gateway.service (started on first boot)
+  ansible.builtin.systemd:
+    name: zeroclaw-gateway.service
+    enabled: true
+    daemon_reload: true
+
+- name: Install the ZeroClaw AppArmor profile
+  ansible.builtin.template:
+    src: apparmor-platform.j2
+    dest: /etc/apparmor.d/deputyos.zeroclaw
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    aa_profile_id: zeroclaw
+    aa_display_name: ZeroClaw
+    aa_binary: "{{ zeroclaw_install_root }}/release/zeroclaw"
+  notify: Reload AppArmor
+
+- name: Check the ZeroClaw AppArmor profile parses
+  ansible.builtin.command:
+    cmd: apparmor_parser -Q -K /etc/apparmor.d/deputyos.zeroclaw
+  changed_when: false

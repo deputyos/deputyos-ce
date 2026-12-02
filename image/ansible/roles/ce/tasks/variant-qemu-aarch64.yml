@@ -1,0 +1,27 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# QEMU aarch64 ('virt' machine, UEFI). Same as x86_64 apart from the serial
+# device (PL011, ttyAMA0).
+
+- name: Set qemu-aarch64 facts
+  ansible.builtin.set_fact:
+    deputyos_target_ram_mb: 4096
+    deputyos_target_storage_class: "ssd"
+
+- name: Install the QEMU guest agent and cloud-init
+  ansible.builtin.apt:
+    name:
+      - qemu-guest-agent
+      - cloud-init
+    state: present
+
+- name: Enable the QEMU guest agent
+  ansible.builtin.service:
+    name: qemu-guest-agent
+    enabled: true
+
+- name: Enable a serial getty on ttyAMA0
+  ansible.builtin.systemd:
+    name: serial-getty@ttyAMA0.service
+    enabled: true
+    daemon_reload: true

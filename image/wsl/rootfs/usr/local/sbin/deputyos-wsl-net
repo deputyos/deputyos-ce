@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# /usr/local/sbin/deputyos-wsl-net — gives this WSL distro a network of its own.
+#
+# Every WSL2 distro on a PC shares one network namespace: one set of
+# interfaces, one firewall, one port space. Two agents would fight over
+# their ports (8088, 8080, ...), and one agent's egress firewall would
+# apply to every other distro. So deputyOS runs its services in a private
+# namespace, `deputyos`:
+#
+#   up       create it (systemd: deputyos-wsl-netns.service). A veth pair
+#            joins it to the shared namespace, with a /30 out of
+#            100.64.0.0/10 picked from the machine id, and NAT for egress.
+#            Every service joins it (service.d/50-deputyos-wsl-netns.conf).
+#   down     remove it again.
+#            Inside, the computer itself is 10.0.2.2, as on QEMU: TCP to it
+#            is redirected to deputyos-wsl-host.service (deputyctl
+#            wsl-host-link), which the deputyos-ce CLI on Windows serves.
+#   ports W A
+#            listen on 127.0.0.1:W (wizard) and 127.0.0.1:A (App proxy) in
+#            the shared namespace, which WSL forwards to Windows localhost,
+#            and pass connections to 8088 and 8089 inside. The deputyos-ce CLI
+#            calls this with the agent's own ports on every start.
+#   exec CMD run CMD inside the namespace.
+set -euo pipefail
+
+ns=deputyos
+state=/run/deputyos-wsl-net.env
+units=/etc/systemd/system
+
+die() { echo "deputyos-wsl-net: $*" >&2; exit 1; }
+[[ "$EUID" == 0 ]] || die "run as root"
+
+up() {
+  [[ -e "/run/netns/$ns" ]] || ip netns add "$ns"
+  ip -n "$ns" link set lo up
+  # Kernel settings that are per namespace (rp_filter, syncookies, ...)
+  # start at their defaults in a new one; apply the system's.
+  ip netns exec "$ns" sysctl -q -e --system >/dev/null 2>&1 || true
+
+  if ip -n "$ns" link show eth0 >/dev/null 2>&1 && [[ -s "$state" ]]; then
+    return 0 # already up this boot
+  fi
+
+  # A /30 per distro, stable across restarts; skip ones another distro holds.
+  local id i tries=0 a b c d net link
+  id="$(cat /etc/machine-id 2>/dev/null || true)"
+  [[ -n "$id" ]] || id="$(cat /proc/sys/kernel/random/boot_id)"
+  i=$((16#$(printf '%s' "$id" | sha256sum | cut -c1-5)))
+  while :; do
+    a=100 b=$((64 + (i >> 14))) c=$(((i >> 6) & 255)) d=$(((i & 63) * 4))
+    net="$a.$b.$c.$d/30"
+    link="dos$(printf '%05x' "$i")"
+    if ! ip link show "$link" >/dev/null 2>&1 && [[ -z "$(ip route show to exact "$net")" ]]; then
+      break
+    fi
+    ((++tries < 256)) || die "no free subnet in 100.64.0.0/10"
+    i=$(((i + 1) & 0xfffff))
+  done
+  local outside="$a.$b.$c.$((d + 1))" inside="$a.$b.$c.$((d + 2))" table="deputyos_${link#dos}"
+
+  ip -n "$ns" link del eth0 2>/dev/null || true
+  ip link add "$link" type veth peer name eth0 netns "$ns"
+  ip addr add "$outside/30" dev "$link"
+  ip link set "$link" up
+  ip -n "$ns" addr add "$inside/30" dev eth0
+  ip -n "$ns" link set eth0 up
+  ip -n "$ns" route add default via "$outside"
+
+  sysctl -q -w net.ipv4.ip_forward=1
+  prune
+  # NAT out of the shared namespace; 10.0.2.2 (the computer) to the host
+  # link; no traffic between deputyOS distros.
+  # Recreated whole, so a table left by an unclean stop is replaced.
+  nft -f - <<EOF
+table ip $table
+delete table ip $table
+table ip $table {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "$link" ip daddr 10.0.2.2 meta l4proto tcp redirect to :7898
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr $net oifname != "$link" masquerade
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    iifname "$link" oifname "dos*" drop
+    iifname "$link" tcp flags syn tcp option maxseg size set rt mtu
+  }
+}
+EOF
+
+  printf 'LINK=%s\nTABLE=%s\nOUTSIDE=%s\nINSIDE=%s\n' "$link" "$table" "$outside" "$inside" >"$state"
+  echo "deputyos-wsl-net: $ns up on $net ($link)"
+}
+
+# Tables of distros that stopped without `down` (wsl --terminate): their
+# veth went with their namespace. Links are made before tables, so a table
+# without its link is never one being set up.
+prune() {
+  local t
+  for t in $(nft list tables ip 2>/dev/null | grep -oE 'deputyos_[0-9a-f]{5}$'); do
+    ip link show "dos${t#deputyos_}" >/dev/null 2>&1 || nft delete table ip "$t" 2>/dev/null || true
+  done
+}
+
+# shellcheck disable=SC2153 # LINK and TABLE come from the state file
+down() {
+  if [[ -s "$state" ]]; then
+    # shellcheck source=/dev/null
+    . "$state"
+    nft delete table ip "$TABLE" 2>/dev/null || true
+    ip link del "$LINK" 2>/dev/null || true
+    rm -f "$state"
+  fi
+  ip netns del "$ns" 2>/dev/null || true
+}
+
+valid_port() { [[ "$1" =~ ^[0-9]+$ ]] && (("$1" >= 1 && "$1" <= 65535)); }
+
+ports() {
+  [[ $# == 2 ]] || die "usage: deputyos-wsl-net ports <wizard-port> <app-port>"
+  { valid_port "$1" && valid_port "$2"; } || die "ports must be 1-65535"
+  [[ "$1" != "$2" ]] || die "the wizard and App ports must differ"
+  local changed=0 name port dropin
+  for pair in "wizard:$1" "app:$2"; do
+    name="${pair%%:*}" port="${pair#*:}"
+    dropin="$units/deputyos-wsl-$name.socket.d/50-port.conf"
+    local want
+    want="$(printf '[Socket]\nListenStream=\nListenStream=127.0.0.1:%s\n' "$port")"
+    if [[ "$(cat "$dropin" 2>/dev/null)" != "$want" ]]; then
+      mkdir -p "$(dirname "$dropin")"
+      printf '%s\n' "$want" >"$dropin"
+      changed=1
+    fi
+  done
+  if ((changed)); then
+    systemctl daemon-reload
+    systemctl stop deputyos-wsl-wizard.service deputyos-wsl-app.service 2>/dev/null || true
+    systemctl reset-failed deputyos-wsl-wizard.socket deputyos-wsl-app.socket 2>/dev/null || true
+    systemctl enable deputyos-wsl-wizard.socket deputyos-wsl-app.socket >/dev/null 2>&1
+    systemctl restart deputyos-wsl-wizard.socket deputyos-wsl-app.socket
+  else
+    systemctl enable --now deputyos-wsl-wizard.socket deputyos-wsl-app.socket >/dev/null 2>&1
+  fi
+  echo "deputyos-wsl-net: wizard on 127.0.0.1:$1, App on 127.0.0.1:$2"
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  ports) shift; ports "$@" ;;
+  exec)
+    shift
+    [[ $# -gt 0 ]] || die "usage: deputyos-wsl-net exec <command> [args...]"
+    exec ip netns exec "$ns" "$@"
+    ;;
+  *) die "usage: deputyos-wsl-net up|down|ports <wizard> <app>|exec <command>" ;;
+esac

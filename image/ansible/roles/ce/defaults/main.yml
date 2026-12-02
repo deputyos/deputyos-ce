@@ -1,0 +1,75 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Role-wide defaults for deputyOS CE images. Packer passes the target,
+# profile and staging folder; scripts/build-image.sh passes the pinned
+# versions from image/versions.toml as an extra-vars file.
+
+# Hardware target: qemu-x86_64, qemu-aarch64 or wsl2.
+deputyos_hw: ""
+# Agent platform: hermes, openclaw or zeroclaw.
+deputyos_profile: ""
+
+deputyos_supported_hw: ["qemu-x86_64", "qemu-aarch64", "wsl2"]
+deputyos_supported_profiles: ["hermes", "openclaw", "zeroclaw"]
+
+# Per-target facts; the variant files override them.
+deputyos_target_ram_mb: 4096
+deputyos_target_storage_class: "ssd"
+
+# Staging folder on the build machine (scripts/build-image.sh fills it).
+deputyos_staging_dir: "/tmp/deputyos-staging"
+deputyos_deputyctl_path: "{{ deputyos_staging_dir }}/deputyctl"
+deputyos_deputywizard_path: "{{ deputyos_staging_dir }}/deputywizard"
+deputyos_profile_staging_path: "{{ deputyos_staging_dir }}/profiles"
+deputyos_limits_staging_path: "{{ deputyos_staging_dir }}/limits.json"
+deputyos_providers_staging_path: "{{ deputyos_staging_dir }}/providers.json"
+# Pinned third-party downloads, already checked against image/versions.toml.
+deputyos_downloads_dir: "{{ deputyos_staging_dir }}/downloads"
+
+# Layout inside the image (the same paths deputyctl and deputywizard use).
+deputyos_etc_dir: "/etc/deputyos"
+deputyos_secrets_path: "{{ deputyos_etc_dir }}/secrets.env"
+deputyos_active_profile_path: "{{ deputyos_etc_dir }}/active-profile"
+deputyos_profiles_dir: "{{ deputyos_etc_dir }}/profiles"
+deputyos_limits_path: "{{ deputyos_etc_dir }}/limits.json"
+deputyos_providers_path: "{{ deputyos_etc_dir }}/providers.json"
+deputyos_hooks_dir: "{{ deputyos_etc_dir }}/hooks.d"
+
+# Setup wizard and chat (8088) and the platform's own app behind the
+# wizard's sign-in (8089). The wizard listens on every address; the firewall
+# admits only the QEMU host forward (10.0.2.2) and loopback.
+deputyos_wizard_port: 8088
+deputyos_wizard_bind: "0.0.0.0"
+deputyos_app_port: 8089
+
+# mDNS name (<name>.local) on QEMU targets.
+deputyos_mdns_hostname: "deputyos"
+
+# Local, encrypted backups into /var/lib/deputyos/backups (deputyctl backup
+# now --local). The units are only started by hand or by the host.
+deputyos_local_backup: true
+
+# Platform updates are manual only (`deputyctl update`); nothing is
+# scheduled.
+deputyos_auto_update_mode: "off"
+
+# GBrain: long-term memory over MCP on loopback, baked into every image.
+deputyos_gbrain_enabled: true
+deputyos_gbrain_port: 7880
+deputyos_bun_root: /opt/bun
+deputyos_gbrain_root: /opt/gbrain
+# Code copied from the full edition finds plugins here.
+deputyos_gbrain_compat_dir: /opt/deputyos/plugins/gbrain
+
+# Pinned versions. scripts/build-image.sh overrides all of these from
+# image/versions.toml; the values here only document the shape.
+deputyos_versions:
+  hermes: {version: "", extras: "", python: "3.11"}
+  openclaw: {version: ""}
+  node: {version: ""}
+  zeroclaw: {version: ""}
+  gbrain: {version: "", commit: ""}
+  bun: {version: ""}
+
+# CPU architecture of the image (wsl2 is x86_64).
+deputyos_arch: "{{ 'aarch64' if deputyos_hw == 'qemu-aarch64' else 'x86_64' }}"

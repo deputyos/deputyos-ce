@@ -1,0 +1,27 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. Prints the wizard address and a QR code on tty1
+# and the serial console until setup is done.
+[Unit]
+Description=deputyOS CE wizard address on the console
+After=deputywizard.service
+Wants=deputywizard.service
+ConditionPathExists=!/var/lib/deputyos/wizard-state.json
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/bin/sh -c '/usr/local/bin/deputywizard print-qr > /dev/tty1 2>&1 || true'
+ExecStart=/bin/sh -c '/usr/local/bin/deputywizard print-qr > /dev/console 2>&1 || true'
+RemainAfterExit=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

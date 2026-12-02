@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# Hermes Agent profile manifest.
+# Read by `deputyctl` at runtime; consumed by the image build pipeline at bake time.
+# This file describes what is *already in the image* — there is no install step at boot.
+
+[profile]
+id              = "hermes"
+display_name    = "Hermes Agent"
+upstream_repo   = "NousResearch/hermes-agent"
+release_channel = "stable"
+min_ram_mb      = 4096
+
+[paths]
+install_root    = "/opt/deputyos/profiles/hermes"
+data_dir        = "/home/agent/.hermes"
+binary          = "/opt/deputyos/profiles/hermes/.venv/bin/hermes"
+
+[runtime]
+language        = "python"
+python_version  = "3.11"
+package_manager = "uv"
+extra_apt       = []
+
+[service]
+unit            = "hermes-gateway.service"
+entrypoint      = "hermes gateway run"
+# 8642: OpenAI-compatible API server (chat). 9119: web dashboard (hermes-dashboard.service).
+ports           = [8642, 9119]
+
+[ui]
+# Hermes web dashboard (`hermes dashboard`), loopback only.
+port            = 9119
+path            = "/"
+
+[version]
+source          = "python"
+venv            = "/opt/deputyos/profiles/hermes/.venv"
+package         = "hermes-agent"
+
+[update]
+registry        = "pypi"
+package         = "hermes-agent"
+command         = ["/opt/deputyos/profiles/hermes/.venv/bin/pip", "install", "--quiet", "--upgrade", "hermes-agent[messaging,mcp]=={version}"]
+also_restart    = ["hermes-dashboard.service"]
+
+[health]
+# The dashboard is up before setup; the API server only once a model is configured.
+# Its origin is also what the wizard's app proxy serves as this agent's web UI.
+http_check      = "http://127.0.0.1:9119/api/status"
+journal_unit    = "hermes-gateway.service"
+startup_grace_s = 30
+
+[apparmor]
+profile         = "/etc/apparmor.d/deputyos.hermes"
+
+[kernel]
+# Hermes' command-execution sandbox uses unprivileged user namespaces.
+required_sysctls = { "kernel.unprivileged_userns_clone" = "1" }
+
+[wizard]
+prompts = [
+  "model_provider",
+  "channels",
+  "gateway_allowlist",
+  "backup_destination",
+]
+
+[channels]
+supported = [
+  "telegram", "discord", "slack", "whatsapp", "signal", "dingtalk", "twilio-sms",
+  "mattermost", "matrix", "webhook", "email-imap-smtp", "home-assistant", "feishu",
+  "wecom", "imessage",
+]
+
+[memory]
+# Hermes uses an FTS5 SQLite session store. Lives in data_dir; backed up by `deputyctl backup`.
+session_db      = "~/.hermes/sessions.sqlite"
+backup_strategy = "rclone-sync"
+
+[upgrade]
+preserve_dirs   = ["~/.hermes"]
+post_upgrade_hooks = ["deputyctl doctor"]
+
+[egress]
+default_allow_hosts = [
+    "api.openai.com",
+    "api.anthropic.com",
+    "openrouter.ai",
+    "api.telegram.org",
+    "api.signal.org",
+    "api.messenger.com",
+]

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# deputyOS on WSL2: the agent's own network namespace (see
+# /usr/local/sbin/deputyos-wsl-net). Every service runs in it
+# (service.d/50-deputyos-wsl-netns.conf).
+[Unit]
+Description=deputyOS network namespace (WSL2)
+DefaultDependencies=no
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+# Stopping it under running services would cut their network.
+RefuseManualStop=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/deputyos-wsl-net up
+ExecStop=/usr/local/sbin/deputyos-wsl-net down
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,64 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{# Rendered from profiles/openclaw.toml at bake time by the deputyos role.
+   Variables (set in tasks/profile-openclaw.yml or via Packer extra_vars):
+     openclaw_install_root  e.g. /opt/deputyos/profiles/openclaw
+     openclaw_data_dir      e.g. /home/agent/.openclaw
+     openclaw_entrypoint    e.g. openclaw gateway --port 8080 --bind loopback --allow-unconfigured
+     openclaw_unit_name     e.g. openclaw-gateway.service
+   The hardening block below is the deputyOS systemd baseline; touch with care.
+   AppArmor confinement is enforced separately via /etc/apparmor.d/deputyos.openclaw
+   which binds to {{ openclaw_install_root }}/node_modules/.bin/openclaw. #}
+[Unit]
+Description=OpenClaw gateway (deputyOS CE)
+Documentation=https://github.com/openclaw/openclaw
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Slice=deputyos-workloads.slice
+User=agent
+Group=agent
+WorkingDirectory={{ openclaw_data_dir }}
+EnvironmentFile=-/etc/deputyos/secrets.env
+# Resource tuning from the host (runtime heap cap).
+EnvironmentFile=-/etc/deputyos/tune.env
+# Bundled plugins stage into the writable workspace; their CommonJS imports
+# still need the dependencies already installed in the immutable application.
+Environment=NODE_PATH={{ openclaw_install_root }}/node_modules
+ExecStart={{ openclaw_install_root }}/node_modules/.bin/{{ openclaw_entrypoint }}
+Restart=always
+RestartSec=5
+
+# Hardening.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={{ openclaw_data_dir }} /etc/deputyos
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# V8 requires executable JIT memory; the other service restrictions remain.
+MemoryDenyWriteExecute=false
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount
+# OpenClaw normalises ownership when creating its workspace/auth files. These
+# calls remain constrained by the unprivileged agent user's filesystem rights.
+# Blocking fchown kills its worker with SIGSYS during startup (x86_64 syscall 93).
+SystemCallFilter=@chown
+
+# AppArmor profile is loaded by the apparmor.service unit; attachment is by
+# the binary path declared in /etc/apparmor.d/deputyos.openclaw.
+
+[Install]
+WantedBy=multi-user.target

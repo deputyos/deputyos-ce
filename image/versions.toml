@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Every third-party component a deputyOS CE image installs, pinned. Nothing
+# here may say "latest". scripts/build-image.sh reads this file: it downloads
+# and checks each pinned artefact on the build machine (sha256), and passes
+# the versions to the Ansible role. Bump deliberately, verify the new
+# checksums from upstream, and update image/THIRD_PARTY.md in the same change.
+#
+# Verified against upstream on 2026-12-02 (PyPI, npm, GitHub and nodejs.org
+# APIs, read-only).
+
+[debian]
+# Debian 12 (bookworm) generic cloud image, dated snapshot.
+snapshot = "20261130-2678"
+amd64_url = "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-generic-amd64-20261130-2678.qcow2"
+amd64_sha512 = "2be00f35e3004397f884aa62727c6e5821a4e1977ea11fd6d981b9478c9b33244251fa9fed664b2801407757459ec6f34f48b677c602adb84facbb0b243e6159"
+arm64_url = "https://cloud.debian.org/images/cloud/bookworm/20261130-2678/debian-12-generic-arm64-20261130-2678.qcow2"
+arm64_sha512 = "8095e88de3058b700bca903c4df036c4c428a56ba560f4bebfe3f66a914367f294d6d59d74801b5533aeddb653f940892d172631054339ac871fbcaa830e5a19"
+
+[hermes]
+# NousResearch/hermes-agent on PyPI (MIT). Extras: messaging (channels) and
+# mcp (GBrain is reached over MCP). 0.19.0 has no cron or pty extras: both
+# are in its base install.
+version = "0.19.0"
+extras = "messaging,mcp"
+python = "3.11"
+
+[openclaw]
+# openclaw on npm (MIT). 2026.12.1 was hours old when this was pinned;
+# 2026.11.13 is the newest release with a day behind it.
+version = "2026.11.13"
+
+[node]
+# Node.js for OpenClaw (needs >=24.16.0 <25). Official nodejs.org tarballs.
+version = "24.23.0"
+x64_sha256 = "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369"
+arm64_sha256 = "2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b"
+
+[zeroclaw]
+# zeroclaw-labs/zeroclaw GitHub release (MIT OR Apache-2.0). Checksums from
+# the release's SHA256SUMS.
+version = "0.9.0"
+x86_64_sha256 = "ce9cdfd3d419ff2ee668b0741d4cea41eaee9c637c6f590c3faf3e37b6507db9"
+aarch64_sha256 = "f1ac85a2b2d35943bcc4ef651f8f99f47905ba10ff2c6db24b4bdd9fff75808d"
+
+[gbrain]
+# garrytan/gbrain (MIT), stable release 0.60.593.0 of 6 November 2026.
+version = "0.60.593.0"
+commit = "27f8b9d6287c2ba635532c7d3bc015c50e1d769b"
+sha256 = "a1c1a06021c20390e715db633f7214b8c36eb9206bf2aa8d021dfc44a0be1dc4"
+port = 7880
+
+[bun]
+# oven-sh/bun (MIT; bundles JavaScriptCore under LGPL-2.1), runs GBrain.
+version = "1.4.4"
+x64_sha256 = "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c"
+aarch64_sha256 = "baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e"
+
+# Build tools (never installed in images). See image/containers/builder.
+[builder]
+debian_digest = "sha256:bfc36aecdece0387418759dba474aa856c026ca8087da3606b41b90ab0509c99"  # debian:trixie
+packer = "1.16.3"
+packer_linux_amd64_sha256 = "9d625866a239583652e6ea210234abfd6416a27459cd482e5a03a845b9726d6c"
+packer_plugin_qemu = "1.1.8"
+packer_plugin_ansible = "1.1.6"
+ansible_core = "2.22.1"
+rust = "1.97.1"  # rust:1.97.1-bookworm builds the guest binaries (glibc 2.36)

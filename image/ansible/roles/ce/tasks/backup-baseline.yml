@@ -1,0 +1,35 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Local backups and disk use. `deputyctl backup now --local` writes an
+# age-encrypted copy of the agent's data to /var/lib/deputyos/backups;
+# `deputyctl restore local` puts one back. Nothing is sent anywhere: CE has
+# no cloud backup. The units below are started by hand (or by the host);
+# no timer is installed.
+
+- name: "Backup: install age (backup encryption)"
+  ansible.builtin.apt:
+    name: age
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: deputyos_local_backup | bool
+
+- name: "Backup: create the state folder"
+  ansible.builtin.file:
+    path: /var/lib/deputyos
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: "Backup: install disk use and local backup units"
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ ['deputyos-storage-report.service', 'deputyos-storage-clean.service']
+            + (['deputyos-backup-local.service', 'deputyos-restore-local@.service']
+               if deputyos_local_backup | bool else []) }}"
+  notify: Reload systemd

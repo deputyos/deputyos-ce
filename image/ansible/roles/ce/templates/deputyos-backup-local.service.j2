@@ -1,0 +1,22 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. An encrypted backup of the agent's data into
+# /var/lib/deputyos/backups. The recovery key
+# is created on first use.
+[Unit]
+Description=deputyOS local backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/deputyctl backup now --local
+TimeoutStartSec=2h
+User=root
+Group=root
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+StandardOutput=journal
+StandardError=journal

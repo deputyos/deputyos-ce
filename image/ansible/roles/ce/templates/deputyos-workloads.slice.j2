@@ -1,0 +1,18 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. The agent platform and GBrain run here
+# (Slice=deputyos-workloads.slice in their units), apart from the system and
+# the setup wizard, so their memory and CPU can be read and capped together:
+#   systemctl set-property deputyos-workloads.slice MemoryHigh=3G CPUQuota=150%
+[Unit]
+Description=deputyOS CE agent workloads
+Documentation=man:systemd.slice(5)
+Before=slices.target
+
+[Slice]
+CPUAccounting=yes
+MemoryAccounting=yes
+IOAccounting=yes
+TasksAccounting=yes
+# Keep the system and the wizard responsive under load.
+CPUWeight=80
+IOWeight=80

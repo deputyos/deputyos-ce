@@ -1,0 +1,39 @@
+{
+  "_comment": "deputyOS CE limits for qemu-aarch64, installed as /etc/deputyos/limits.json. Read by deputyctl limits (crates/ce-ctl/src/limits.rs).",
+  "target": "qemu-aarch64",
+  "tier": "standard",
+  "ram_mb": 4096,
+  "ram_class": "standard",
+  "storage_class": "ssd",
+  "capabilities": {
+    "local_llm": false,
+    "voice_wake_word": false,
+    "voice_tts": false,
+    "clamav_daemon": false,
+    "channels_heavy": [
+      "telegram",
+      "slack",
+      "discord"
+    ],
+    "channels_disabled_by_ram": [
+      "whatsapp-cloud-webhook"
+    ]
+  },
+  "limitations": [
+    {
+      "id": "no-local-llm-in-image",
+      "reason": "No model is baked into the image",
+      "unblock": "run an engine on this computer (Ollama, LM Studio, llama.cpp, mullama) and point the agent at it: deputyos-ce ai set <agent> --base-url http://10.0.2.2:<port>/v1"
+    },
+    {
+      "id": "no-voice",
+      "reason": "qemu emulation makes wake-word and TTS unworkably slow",
+      "unblock": "more capable hardware"
+    },
+    {
+      "id": "no-whatsapp-cloud-webhook",
+      "reason": "WhatsApp Cloud webhook RSS exceeds standard tier headroom",
+      "unblock": "upgrade to high-RAM tier"
+    }
+  ]
+}

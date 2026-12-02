@@ -1,0 +1,20 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+# Managed by deputyOS CE. On this agent's first boot: give GBrain its own
+# token, add its instructions, wire it into the platform as an MCP server and
+# start gbrain.service (`deputyctl gbrain setup`, idempotent). A platform
+# deputyctl does not wire GBrain into leaves it installed but off. Never
+# fails the boot; `deputyctl gbrain status` shows the outcome.
+[Unit]
+Description=Set up GBrain for this agent (first boot)
+After=network-online.target deputyos-network-apply.service
+Wants=network-online.target
+ConditionPathExists=!/var/lib/deputyos/gbrain-setup.done
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/local/bin/deputyctl gbrain setup && touch /var/lib/deputyos/gbrain-setup.done || echo "gbrain setup did not finish; see deputyctl gbrain status" >&2'
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

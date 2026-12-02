@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# deputyOS on WSL2: the computer this agent runs on, at 10.0.2.2 inside the
+# agent's network as on QEMU. deputyos-wsl-net redirects the agent's TCP to
+# 10.0.2.2 here; the deputyos-ce CLI on Windows attaches through wsl.exe and
+# connects each one to Windows localhost (crates/ce-ctl/src/wsl_host_link.rs).
+[Unit]
+Description=deputyOS: the computer at 10.0.2.2 (WSL2)
+Requires=deputyos-wsl-netns.service
+After=deputyos-wsl-netns.service
+
+[Service]
+EnvironmentFile=/run/deputyos-wsl-net.env
+ExecStart=/usr/local/bin/deputyctl wsl-host-link serve --listen ${OUTSIDE}:7898 --peer ${INSIDE}
+RuntimeDirectory=deputyos-wsl-host
+RuntimeDirectoryMode=0700
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

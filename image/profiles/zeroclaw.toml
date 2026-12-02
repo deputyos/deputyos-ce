@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# ZeroClaw profile manifest (zeroclaw-labs/zeroclaw).
+# Read by `deputyctl` at runtime; consumed by the image build pipeline at bake time.
+# This file describes what is *already in the image* — there is no install step at boot.
+
+[profile]
+id              = "zeroclaw"
+display_name    = "ZeroClaw"
+upstream_repo   = "zeroclaw-labs/zeroclaw"
+release_channel = "stable"
+min_ram_mb      = 1024
+
+[paths]
+install_root    = "/opt/deputyos/profiles/zeroclaw"
+data_dir        = "/home/agent/.zeroclaw"
+# A link to release/zeroclaw, swapped by install-release.sh.
+binary          = "/opt/deputyos/profiles/zeroclaw/zeroclaw"
+
+[runtime]
+language        = "binary"
+package_manager = "github-release"
+extra_apt       = []
+
+[service]
+unit            = "zeroclaw-gateway.service"
+entrypoint      = "zeroclaw daemon"
+# Gateway: REST API, webhook, WebSocket chat and the web dashboard.
+ports           = [42617]
+
+[ui]
+# ZeroClaw web dashboard, served by the daemon on loopback. Pairing is off:
+# only deputyOS's owner-authenticated App proxy can reach it.
+port            = 42617
+path            = "/"
+
+[version]
+source          = "file"
+path            = "/opt/deputyos/profiles/zeroclaw/VERSION"
+runtime         = "native binary"
+
+[update]
+# Signed GitHub releases, verified against each release's SHA256SUMS.
+registry        = "github"
+package         = "zeroclaw-labs/zeroclaw"
+command         = ["/opt/deputyos/profiles/zeroclaw/install-release.sh", "{version}"]
+
+[health]
+http_check      = "http://127.0.0.1:42617/health"
+journal_unit    = "zeroclaw-gateway.service"
+startup_grace_s = 15
+
+[apparmor]
+profile         = "/etc/apparmor.d/deputyos.zeroclaw"
+
+[wizard]
+prompts = [
+  "model_provider",
+  "channels",
+  "backup_destination",
+]
+
+[channels]
+supported = [
+  "telegram", "discord", "whatsapp", "signal", "matrix", "email", "irc",
+  "mattermost", "lark", "dingtalk", "qq", "nostr", "webhook",
+]
+
+[upgrade]
+preserve_dirs   = ["~/.zeroclaw"]
+post_upgrade_hooks = ["deputyctl doctor"]
+
+[egress]
+default_allow_hosts = [
+    "api.openai.com",
+    "api.anthropic.com",
+    "openrouter.ai",
+    "api.telegram.org",
+    "discord.com",
+    "gateway.discord.gg",
+    "github.com",
+    "api.github.com",
+]

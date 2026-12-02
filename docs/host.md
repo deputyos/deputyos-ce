@@ -81,6 +81,7 @@ How each agent runs, on Linux and macOS:
   - QMP socket and guest-agent socket, in its runtime folder.
 - On Linux, when a per-user systemd manager is available, the process runs in a `deputyos-ce-agent-<id>` user scope. Set `DEPUTYOS_CE_NO_SCOPES=1` to turn this off.
 - `stop` asks the guest to power down through QMP (ACPI). After 20 seconds, it terminates QEMU instead.
+- The agent's runtime folder (its QMP and guest-agent sockets) is made 0700, and `qemu.log` 0600: the guest agent can run commands in the agent as root, and the console can show the agent's sign-in address.
 - A PID only counts as the agent's QEMU if that process's command line has this agent's own QMP socket on it, so a reused PID can never be signalled by mistake.
 
 ### Windows: WSL2
@@ -172,7 +173,7 @@ The full deputyOS edition gets a one-time sign-in from a private service inside 
 
 1. `deputyos-ce` waits until `http://localhost:<wizard_port>/healthz` answers.
 2. It makes a random 32-byte token and writes `{"token":"<64 hex>","expires_at_unix":<now+100>}` into the agent, as root, at `/run/deputyos/desktop-launch.json`:
-   - with QEMU, through the guest agent: `guest-file-open`, then `guest-file-write`, then `guest-file-close`. The path is fixed in code, and no command runs in the guest;
+   - with QEMU, through the guest agent: `guest-file-open`, then `guest-file-write`, then `guest-file-close`. The path is fixed in code, and no command runs in the guest. The guest agent creates the file readable by everyone, so the image keeps `/run/deputyos` root only (0700), and the agent's setup service refuses a grant another user could have read;
    - with WSL2, through `wsl.exe -d <distro> -u root -- sh -c 'umask 077 && mkdir -p /run/deputyos && cat > /run/deputyos/desktop-launch.json'`. The token goes in on stdin, never on the command line.
 3. It opens `http://localhost:<wizard_port>/?token=<token>`, or prints it with `open --print`. The agent's setup service accepts the token once, deletes the file and sets a session cookie.
 

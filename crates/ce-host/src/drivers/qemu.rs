@@ -297,7 +297,7 @@ impl Driver for QemuDriver {
 
         let pid_path = pid_file_for(cfg);
         if let Some(parent) = pid_path.parent() {
-            std::fs::create_dir_all(parent)
+            create_private_dir(parent)
                 .with_context(|| format!("creating runtime dir {}", parent.display()))?;
         }
         let qmp_socket = qmp_socket_for(cfg);
@@ -359,12 +359,18 @@ impl Driver for QemuDriver {
         if let Some(parent) = log_path.parent() {
             std::fs::create_dir_all(parent).ok();
         }
-        let log_file = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
+        // Only this user: the console can show the wizard's launch address.
+        let mut log_options = std::fs::OpenOptions::new();
+        log_options.create(true).write(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut log_options, 0o600);
+        let log_file = log_options
             .open(&log_path)
             .with_context(|| format!("opening qemu log {}", log_path.display()))?;
+        #[cfg(unix)]
+        log_file
+            .set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .with_context(|| format!("protecting qemu log {}", log_path.display()))?;
         let log_file_err = log_file
             .try_clone()
             .with_context(|| format!("cloning qemu log {}", log_path.display()))?;
@@ -505,6 +511,16 @@ impl Driver for QemuDriver {
     ) -> Result<Option<crate::netstat::Counters>> {
         super::qemu_control::guest_net_usage(&qga_socket_for(cfg))
     }
+}
+
+/// The agent's runtime folder holds its QMP and guest-agent sockets, and the
+/// guest agent runs commands in the agent as root: only this user may enter
+/// it, whatever the umask or the folder above it.
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(())
 }
 
 /// Copy an image into durable storage without ever replacing an existing
@@ -1052,6 +1068,19 @@ mod tests {
         assert!(argv
             .iter()
             .any(|arg| arg == "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_runtime_folder_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let run = dir.path().join("run").join("agent");
+        std::fs::create_dir_all(&run).expect("run");
+        std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o775)).expect("chmod");
+        create_private_dir(&run).expect("private");
+        let mode = std::fs::metadata(&run).expect("meta").permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[test]

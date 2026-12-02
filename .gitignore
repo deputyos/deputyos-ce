@@ -4,3 +4,5 @@ dist/
 build/
 *.qcow2
 *.minisig.tmp
+.ssh/
+crates/ce-wizard/chat-dist/

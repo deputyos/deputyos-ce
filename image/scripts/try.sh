@@ -42,10 +42,9 @@ ssh_port="${CE_TRY_SSH_PORT:-12222}"
 mkdir -p build/try
 rm -f build/try/qga.sock
 
-args=(--rm -v "$repo_root:/work" -w /work -e HOME=/tmp
-  -p "127.0.0.1:${wizard_port}:${wizard_port}"
-  -p "127.0.0.1:${app_port}:${app_port}"
-  -p "127.0.0.1:${ssh_port}:${ssh_port}")
+# The host's network, so QEMU's forwards listen on this computer's loopback
+# and the guest sees connections from 10.0.2.2, as with deputyos-ce.
+args=(--rm --network host -v "$repo_root:/work" -w /work -e HOME=/tmp)
 if [[ "$engine" == podman ]]; then
   args+=(--userns=keep-id --security-opt label=disable --passwd-entry "$(id -un):*:$(id -u):$(id -g)::/tmp:/bin/sh")
 else
@@ -59,7 +58,7 @@ if [[ -r /dev/kvm && -w /dev/kvm && ( "$target" == qemu-x86_64 && "$(uname -m)" 
 fi
 [[ -t 0 ]] && args+=(-it) || args+=(-i)
 
-net="user,id=net0,hostfwd=tcp::${wizard_port}-:8088,hostfwd=tcp::${app_port}-:8089,hostfwd=tcp::${ssh_port}-:22"
+net="user,id=net0,hostfwd=tcp:127.0.0.1:${wizard_port}-:8088,hostfwd=tcp:127.0.0.1:${app_port}-:8089,hostfwd=tcp:127.0.0.1:${ssh_port}-:22"
 common=(-m "${CE_TRY_MEMORY:-4096}" -smp "${CE_TRY_CPUS:-2}" -nographic -snapshot
   -drive "file=/work/${image},format=qcow2,if=virtio"
   -netdev "$net"

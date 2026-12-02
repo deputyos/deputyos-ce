@@ -126,6 +126,30 @@
       AuthorizedKeysFile .ssh/authorized_keys /etc/deputyos/ssh/%u.keys
   notify: Check sshd config
 
+- name: Ensure the sshd drop-in folder exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/ssh.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Make SSH host keys on first boot
+  # Sealing removes the build's host keys, and nothing else makes new ones
+  # (cloud-init has no datasource on a user's computer).
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/ssh.service.d/10-host-keys.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by deputyOS CE.
+      [Service]
+      ExecStartPre=
+      ExecStartPre=/usr/bin/ssh-keygen -A
+      ExecStartPre=/usr/sbin/sshd -t
+  notify: Reload systemd
+
 # ---------- 4. AppArmor ----------
 
 - name: Install AppArmor packages

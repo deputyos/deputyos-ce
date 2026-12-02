@@ -449,17 +449,20 @@ impl Library {
         options: &ImportOptions,
         progress: Option<Progress<'_>>,
     ) -> Result<ImportedImage> {
-        let location = if is_remote(source) {
-            source.trim().to_string()
+        let (location, filename) = if is_remote(source) {
+            let location = source.trim().to_string();
+            let filename = file_name_of(&location)?;
+            (location, filename)
         } else {
             // Recorded as an absolute path, so provenance stays meaningful.
-            let path = ce_release::fetch::local_path(source.trim());
-            std::fs::canonicalize(&path)
-                .unwrap_or(path)
-                .display()
-                .to_string()
+            let path =
+                ce_release::fetch::absolute_path(&ce_release::fetch::local_path(source.trim()));
+            let filename = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .ok_or_else(|| anyhow!("{} does not name a file", path.display()))?;
+            (path.display().to_string(), filename)
         };
-        let filename = file_name_of(&location)?;
         let expected = options
             .trust
             .sha256

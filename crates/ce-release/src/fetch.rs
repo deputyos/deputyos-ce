@@ -28,7 +28,56 @@ pub fn is_remote(location: &str) -> bool {
 
 /// The local path of a `file://` address or a bare path.
 pub fn local_path(location: &str) -> PathBuf {
-    PathBuf::from(location.strip_prefix("file://").unwrap_or(location))
+    let Some(rest) = location.strip_prefix("file://") else {
+        return PathBuf::from(location);
+    };
+    let rest = rest
+        .strip_prefix("localhost")
+        .filter(|r| r.starts_with('/'))
+        .unwrap_or(rest);
+    PathBuf::from(windows_drive_path(rest).unwrap_or(rest))
+}
+
+/// `file:///C:/images/x.qcow2` names `C:/images/x.qcow2` on Windows.
+fn windows_drive_path(rest: &str) -> Option<&str> {
+    if !cfg!(windows) {
+        return None;
+    }
+    match rest.as_bytes() {
+        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => Some(&rest[1..]),
+        _ => None,
+    }
+}
+
+/// The absolute, symlink-free form of `path` (or `path` itself when it
+/// cannot be resolved). On Windows this avoids the `\\?\` form where a
+/// plain path means the same, so it reads normally, compares with drive
+/// roots and keeps working in places that treat `?` specially.
+pub fn absolute_path(path: &Path) -> PathBuf {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if cfg!(windows) {
+        if let Some(plain) = resolved.to_str().and_then(without_verbatim_prefix) {
+            return PathBuf::from(plain);
+        }
+    }
+    resolved
+}
+
+/// `\\?\C:\x` as `C:\x` and `\\?\UNC\server\share\x` as
+/// `\\server\share\x`, when short enough to need no prefix.
+fn without_verbatim_prefix(path: &str) -> Option<String> {
+    const MAX_PATH: usize = 260;
+    let plain = if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        let rest = path.strip_prefix(r"\\?\")?;
+        match rest.as_bytes() {
+            [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic() => rest.to_string(),
+            [drive, b':'] if drive.is_ascii_alphabetic() => format!(r"{rest}\"),
+            _ => return None,
+        }
+    };
+    (plain.len() < MAX_PATH).then_some(plain)
 }
 
 fn agent(read_timeout: Option<Duration>) -> ureq::Agent {
@@ -217,6 +266,43 @@ mod tests {
             fetch_small(&format!("file://{}", small.display())).expect("small"),
             Some(b"hi".to_vec())
         );
+    }
+
+    #[test]
+    fn file_addresses_and_windows_paths_read_as_plain_paths() {
+        assert_eq!(local_path("/tmp/m.json"), PathBuf::from("/tmp/m.json"));
+        assert_eq!(
+            local_path("file:///tmp/m.json"),
+            PathBuf::from("/tmp/m.json")
+        );
+        assert_eq!(
+            local_path("file://localhost/tmp/m.json"),
+            PathBuf::from("/tmp/m.json")
+        );
+        let drive = local_path("file:///C:/images/m.json");
+        if cfg!(windows) {
+            assert_eq!(drive, PathBuf::from("C:/images/m.json"));
+        } else {
+            assert_eq!(drive, PathBuf::from("/C:/images/m.json"));
+        }
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\C:\Users\me\x.qcow2").as_deref(),
+            Some(r"C:\Users\me\x.qcow2")
+        );
+        assert_eq!(without_verbatim_prefix(r"\\?\D:").as_deref(), Some(r"D:\"));
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\UNC\server\share\x").as_deref(),
+            Some(r"\\server\share\x")
+        );
+        assert_eq!(without_verbatim_prefix(r"\\?\Volume{abc}\x"), None);
+        assert_eq!(without_verbatim_prefix(r"C:\x"), None);
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(without_verbatim_prefix(&long), None);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let resolved = absolute_path(dir.path());
+        assert!(resolved.is_absolute());
+        assert!(!resolved.to_string_lossy().starts_with(r"\\?\"));
     }
 
     #[test]

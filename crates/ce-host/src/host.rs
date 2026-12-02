@@ -23,7 +23,8 @@ pub fn disk_space(path: &Path) -> DiskSpace {
             break;
         }
     }
-    let probe = std::fs::canonicalize(&probe).unwrap_or(probe);
+    // Without Windows' `\\?\` form, which never starts with a drive root.
+    let probe = ce_release::fetch::absolute_path(&probe);
     let mut info = DiskSpace {
         path: path.to_path_buf(),
         ..DiskSpace::default()

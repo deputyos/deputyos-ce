@@ -1,0 +1,28 @@
+{
+  "name": "@deputyos-ce/ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "deputyOS CE design system: tokens, Tailwind preset and Vue components.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/tokens.css",
+    "./fonts.css": "./src/fonts.css",
+    "./tailwind-preset": "./tailwind-preset.js"
+  },
+  "files": [
+    "src",
+    "tailwind-preset.js"
+  ],
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@lucide/vue": "1.61.0"
+  }
+}

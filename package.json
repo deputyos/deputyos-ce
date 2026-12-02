@@ -1,0 +1,16 @@
+{
+  "name": "deputyos-ce-web",
+  "private": true,
+  "description": "npm workspace for the deputyOS CE web packages: the design system (web/ui) and the chat page (web/chat).",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "web/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:chat": "npm --workspace @deputyos-ce/chat run build",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "test:e2e": "npm --workspace @deputyos-ce/chat run test:e2e"
+  }
+}

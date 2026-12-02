@@ -1,0 +1,336 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+@import "@deputyos-ce/ui/fonts.css";
+@import "@deputyos-ce/ui/tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Chat-only tokens: code colours tuned to Ink & Signal. */
+:root,
+:root[data-theme="light"] {
+  --chat-code-bg: 244 240 232;
+  --chat-hl-keyword: 168 50 26;
+  --chat-hl-string: 8 112 95;
+  --chat-hl-number: 36 89 199;
+  --chat-hl-comment: 118 122 134;
+  --chat-hl-title: 107 63 160;
+  --chat-hl-type: 146 84 0;
+  --chat-hl-variable: 168 16 90;
+}
+:root[data-theme="dark"] {
+  --chat-code-bg: 11 16 27;
+  --chat-hl-keyword: 255 138 86;
+  --chat-hl-string: 94 224 200;
+  --chat-hl-number: 130 178 255;
+  --chat-hl-comment: 128 136 158;
+  --chat-hl-title: 200 170 255;
+  --chat-hl-type: 245 190 90;
+  --chat-hl-variable: 255 130 172;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --chat-code-bg: 11 16 27;
+    --chat-hl-keyword: 255 138 86;
+    --chat-hl-string: 94 224 200;
+    --chat-hl-number: 130 178 255;
+    --chat-hl-comment: 128 136 158;
+    --chat-hl-title: 200 170 255;
+    --chat-hl-type: 245 190 90;
+    --chat-hl-variable: 255 130 172;
+  }
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+/* Phones: the visible height, not the one behind the browser's toolbars. */
+@supports (height: 100dvh) {
+  #app {
+    height: 100dvh;
+  }
+}
+body {
+  @apply text-[14px] leading-normal;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dz-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--dz-border-strong)) transparent;
+}
+
+/* --- Message Markdown ---------------------------------------------------- */
+.dz-md {
+  @apply text-[15px] leading-[1.7] text-fg;
+  overflow-wrap: anywhere;
+}
+.dz-md > :first-child {
+  margin-top: 0;
+}
+.dz-md > :last-child {
+  margin-bottom: 0;
+}
+.dz-md h1,
+.dz-md h2,
+.dz-md h3,
+.dz-md h4 {
+  @apply font-display font-semibold tracking-tight text-fg;
+  line-height: 1.3;
+}
+.dz-md h1 {
+  @apply mb-3 mt-7 text-[1.6rem];
+}
+.dz-md h2 {
+  @apply mb-2.5 mt-7 text-[1.3rem];
+}
+.dz-md h3 {
+  @apply mb-2 mt-6 text-[1.1rem];
+}
+.dz-md h4 {
+  @apply mb-2 mt-5 text-base;
+}
+.dz-md p {
+  @apply my-3;
+}
+.dz-md ul,
+.dz-md ol {
+  @apply my-3 ps-6;
+}
+.dz-md ul {
+  @apply list-disc;
+}
+.dz-md ol {
+  @apply list-decimal;
+}
+.dz-md li {
+  @apply my-1 ps-1;
+}
+.dz-md li::marker {
+  color: rgb(var(--dz-fg-subtle));
+}
+.dz-md li > p {
+  @apply my-1;
+}
+.dz-md li.dz-task-item {
+  @apply -ms-6 list-none ps-0;
+}
+.dz-md .dz-task {
+  @apply me-2 inline-block h-4 w-4 translate-y-[3px] appearance-none rounded-[5px] border-[1.5px] border-line-strong bg-surface;
+}
+.dz-md .dz-task:checked {
+  @apply border-accent bg-accent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+}
+.dz-md a {
+  @apply font-medium text-accent underline decoration-accent/30 underline-offset-[3px] transition-colors hover:decoration-accent;
+}
+.dz-md strong {
+  @apply font-semibold text-fg;
+}
+.dz-md blockquote {
+  @apply my-4 border-s-[3px] border-signal/70 ps-4 text-fg-muted;
+}
+.dz-md hr {
+  @apply my-6 border-line;
+}
+.dz-md :not(pre) > code {
+  @apply rounded-md border border-line/70 bg-[rgb(var(--chat-code-bg))] px-[0.35em] py-[0.1em] font-mono text-[0.86em];
+}
+.dz-md img {
+  @apply my-3 max-w-full rounded-xl;
+}
+
+/* Tables scroll sideways inside their own box on narrow screens. */
+.dz-md .dz-table {
+  @apply my-4 overflow-x-auto rounded-xl border border-line;
+}
+.dz-md table {
+  @apply w-full border-collapse text-[14px];
+}
+.dz-md th {
+  @apply whitespace-nowrap bg-surface-2/70 font-semibold text-fg;
+}
+.dz-md th,
+.dz-md td {
+  @apply border-b border-line px-3.5 py-2 text-start align-top;
+}
+.dz-md tr:last-child td {
+  @apply border-b-0;
+}
+.dz-md tbody tr:hover td {
+  @apply bg-surface-2/40;
+}
+.dz-md th[style*="right"],
+.dz-md td[style*="right"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Code blocks: a header with the language, copy and download. */
+.dz-code {
+  @apply my-4 overflow-hidden rounded-xl border border-line bg-[rgb(var(--chat-code-bg))];
+}
+.dz-code-bar {
+  @apply flex h-9 items-center justify-between gap-2 border-b border-line/80 pe-1.5 ps-3.5;
+}
+.dz-code-lang {
+  @apply font-mono text-[11.5px] lowercase tracking-wide text-fg-subtle;
+}
+.dz-code-actions {
+  @apply flex items-center gap-0.5;
+}
+.dz-code-btn {
+  @apply inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium text-fg-muted transition-colors hover:bg-surface-3/70 hover:text-fg;
+}
+.dz-code pre {
+  @apply m-0 overflow-x-auto px-4 py-3.5 font-mono text-[13px] leading-[1.65];
+  tab-size: 4;
+  direction: ltr;
+  text-align: left;
+}
+.dz-code pre code {
+  @apply font-mono;
+  font-variant-ligatures: none;
+}
+
+/* highlight.js tokens */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-section,
+.hljs-name {
+  color: rgb(var(--chat-hl-keyword));
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string,
+.hljs-template-tag {
+  color: rgb(var(--chat-hl-string));
+}
+.hljs-number,
+.hljs-attr,
+.hljs-attribute,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-property {
+  color: rgb(var(--chat-hl-number));
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: rgb(var(--chat-hl-comment));
+  font-style: italic;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-function .hljs-title {
+  color: rgb(var(--chat-hl-title));
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_,
+.hljs-symbol,
+.hljs-bullet {
+  color: rgb(var(--chat-hl-type));
+}
+.hljs-variable,
+.hljs-template-variable,
+.hljs-deletion,
+.hljs-params {
+  color: rgb(var(--chat-hl-variable));
+}
+.hljs-params {
+  color: inherit;
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}
+
+/* Math */
+.dz-md .dz-math-block {
+  @apply my-4 overflow-x-auto overflow-y-hidden py-1;
+}
+.dz-md .katex {
+  font-size: 1.08em;
+}
+.dz-md .katex-display {
+  margin: 0;
+}
+.dz-md .dz-math-raw {
+  @apply text-fg-muted;
+}
+
+/* Diagrams */
+.dz-md .dz-diagram {
+  @apply my-4 flex justify-center overflow-x-auto rounded-xl border border-line bg-surface px-4 py-5;
+}
+.dz-md .dz-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* The reply being written ends in a blinking caret. */
+.dz-streaming > :last-child::after,
+.dz-streaming:empty::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  margin-inline-start: 2px;
+  vertical-align: -0.17em;
+  border-radius: 2px;
+  background: rgb(var(--dz-signal));
+  animation: dz-caret 1s steps(2, start) infinite;
+}
+.dz-streaming > .dz-code:last-child::after,
+.dz-streaming > .dz-table:last-child::after,
+.dz-streaming > ul:last-child::after,
+.dz-streaming > ol:last-child::after {
+  display: none;
+}
+@keyframes dz-caret {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes dz-dot {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.35;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.dz-dots span {
+  animation: dz-dot 1.2s infinite ease-in-out;
+}
+.dz-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.dz-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+}

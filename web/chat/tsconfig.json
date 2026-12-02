@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "jsx": "preserve",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "resolveJsonModule": true,
+    "paths": { "@deputyos-ce/ui/src/*": ["../ui/src/*"] }
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue", "unit/**/*.ts", "../ui/src/**/*.ts", "../ui/src/**/*.vue"]
+}

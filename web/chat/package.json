@@ -1,0 +1,42 @@
+{
+  "name": "@deputyos-ce/chat",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The chat page every deputyOS CE agent serves at /chat (built into crates/ce-wizard/chat-dist). Works fully offline.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --port 4180 --strictPort",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@deputyos-ce/ui": "0.1.0",
+    "@lucide/vue": "1.61.0",
+    "dompurify": "3.4.17",
+    "highlight.js": "11.12.0",
+    "katex": "0.19.1",
+    "markdown-it": "15.0.3",
+    "mermaid": "12.2.0",
+    "pdfjs-dist": "6.4.299",
+    "vue": "3.5.44",
+    "vue-i18n": "11.4.16",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "@types/node": "24.19.2",
+    "@vitejs/plugin-vue": "6.0.10",
+    "autoprefixer": "10.4.21",
+    "jsdom": "31.0.1",
+    "postcss": "8.5.32",
+    "tailwindcss": "3.4.19",
+    "typescript": "5.9.3",
+    "vite": "8.3.5",
+    "vitest": "5.1.1",
+    "vue-tsc": "3.3.13"
+  }
+}

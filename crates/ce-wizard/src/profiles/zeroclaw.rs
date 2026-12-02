@@ -24,6 +24,11 @@ pub struct ZeroClaw;
 const BASE: &str = "http://127.0.0.1:42617";
 const KEY_VAR: &str = "ZEROCLAW_providers__models__custom__llm__api_key";
 const SESSION_ID: &str = "deputyos-owner";
+/// How long a chat message may take, in seconds. ZeroClaw puts a long system
+/// prompt (about 15,000 tokens) in front of every message, which a model on
+/// the user's own computer can take a minute or more to read; ZeroClaw's
+/// gateway would otherwise give up with a 408 after its default 30 s.
+const REPLY_TIMEOUT_SECS: i64 = 300;
 
 impl ZeroClaw {
     fn config_path(cx: &SetupContext) -> std::path::PathBuf {
@@ -117,6 +122,20 @@ impl ZeroClaw {
             Value::Boolean(false),
             true,
         );
+        // Raised to the chat's own limit, never lowered.
+        let timeout = config
+            .get("gateway")
+            .and_then(|g| g.get("request_timeout_secs"))
+            .and_then(Value::as_integer)
+            .unwrap_or(0);
+        if timeout < REPLY_TIMEOUT_SECS {
+            set(
+                &mut config,
+                &["gateway", "request_timeout_secs"],
+                Value::Integer(REPLY_TIMEOUT_SECS),
+                true,
+            );
+        }
         Ok(toml::to_string(&config)?)
     }
 }
@@ -182,7 +201,11 @@ impl ProfileAdapter for ZeroClaw {
         }
         let client = ureq::AgentBuilder::new()
             .timeout_connect(std::time::Duration::from_secs(5))
-            .timeout_read(std::time::Duration::from_secs(300))
+            // A little longer than the gateway's own limit, so its 408 is
+            // what ends a reply that takes too long.
+            .timeout_read(std::time::Duration::from_secs(
+                REPLY_TIMEOUT_SECS as u64 + 10,
+            ))
             .redirects(0)
             .build();
         match client
@@ -203,6 +226,9 @@ impl ProfileAdapter for ZeroClaw {
                     "We couldn’t read the agent’s reply. Please try again.".into(),
                 ),
             },
+            Err(ureq::Error::Status(408 | 504, _)) => AgentReply::Unavailable(
+                "Your agent took too long to answer. A model on your own computer can be slow to start a reply: try again, or use a faster model.".into(),
+            ),
             Err(_) => AgentReply::Unavailable(
                 "Your agent couldn’t complete that request. Check your AI service’s key and available credit, then try again.".into(),
             ),
@@ -215,6 +241,32 @@ impl ProfileAdapter for ZeroClaw {
 mod tests {
     use super::*;
     use crate::profiles::test_support::{manifest, provider};
+
+    #[test]
+    fn a_longer_gateway_timeout_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = manifest("zeroclaw");
+        let cx = SetupContext {
+            root: dir.path(),
+            profile: &profile,
+        };
+        std::fs::create_dir_all(cx.data_dir()).unwrap();
+        let path = ZeroClaw::config_path(&cx);
+        let timeout = |plan: &ConfigPlan| {
+            let config: Value = toml::from_str(&plan.files[0].contents).unwrap();
+            config["gateway"]["request_timeout_secs"].as_integer()
+        };
+        std::fs::write(&path, "[gateway]\nrequest_timeout_secs = 30\n").unwrap();
+        let plan = ZeroClaw
+            .configure(&cx, &provider("openai-compatible"), "k")
+            .unwrap();
+        assert_eq!(timeout(&plan), Some(REPLY_TIMEOUT_SECS), "raised");
+        std::fs::write(&path, "[gateway]\nrequest_timeout_secs = 900\n").unwrap();
+        let plan = ZeroClaw
+            .configure(&cx, &provider("openai-compatible"), "k")
+            .unwrap();
+        assert_eq!(timeout(&plan), Some(900), "never lowered");
+    }
 
     #[test]
     fn setup_merges_the_provider_and_passes_the_key_in_the_environment() {
@@ -263,6 +315,11 @@ mod tests {
         assert_eq!(
             get("gateway.require_pairing").unwrap().as_bool(),
             Some(false)
+        );
+        assert_eq!(
+            get("gateway.request_timeout_secs").unwrap().as_integer(),
+            Some(REPLY_TIMEOUT_SECS),
+            "long enough for a local model"
         );
         assert!(
             get("risk_profiles.default.allowed_commands").is_some(),

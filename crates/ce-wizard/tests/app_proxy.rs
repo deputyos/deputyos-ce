@@ -25,6 +25,9 @@ fn write_grant(path: &Path) {
             + 120,
     };
     std::fs::write(path, serde_json::to_vec(&grant).unwrap()).unwrap();
+    // Readable only by its owner, as the wizard requires.
+    #[cfg(unix)]
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
 }
 
 /// A stand-in platform UI, one request per connection: echoes the headers

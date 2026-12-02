@@ -37,6 +37,17 @@
     mode: "0644"
   notify: Reload systemd
 
+- name: Keep /run/deputyos root only (sign-in grant and launch token)
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/deputyos.conf
+    content: |
+      # Managed by deputyOS CE. The host's one-time sign-in grant and the
+      # wizard's launch token live here: root only.
+      d /run/deputyos 0700 root root -
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Enable deputywizard.service
   ansible.builtin.systemd:
     name: deputywizard.service

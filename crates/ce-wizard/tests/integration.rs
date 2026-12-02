@@ -517,6 +517,9 @@ async fn production_desktop_grant_survives_http_navigation_without_downgrading_o
             + 120,
     };
     std::fs::write(&path, serde_json::to_vec(&grant).unwrap()).unwrap();
+    // Readable only by its owner, as the wizard requires.
+    #[cfg(unix)]
+    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
     let harness = boot_with_auth_cookies(
         AuthState::new(AuthMode::Token, Some(TEST_TOKEN.into())).with_desktop_grant(&path),
         None,

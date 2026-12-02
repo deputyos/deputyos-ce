@@ -137,13 +137,19 @@ impl AuthState {
         // The host writes this root-owned grant only through the guest agent
         // (or wsl.exe). Consume it before creating a session.
         if let (Some(provided), Some(path)) = (token_param, &self.desktop_grant) {
-            let grant = std::fs::read(path)
-                .ok()
+            let grant = read_private_grant(path)
                 .and_then(|bytes| serde_json::from_slice::<DesktopLaunchGrant>(&bytes).ok());
             let unix_now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(u64::MAX);
+            if grant
+                .as_ref()
+                .is_some_and(|grant| grant.expires_at_unix <= unix_now)
+            {
+                // Expired: worth nothing, so it goes.
+                let _ = std::fs::remove_file(path);
+            }
             if let Some(grant) = grant {
                 if grant.expires_at_unix > unix_now
                     && grant.expires_at_unix
@@ -178,6 +184,59 @@ impl AuthState {
 
         AuthOutcome::Unauthorized
     }
+}
+
+/// Read the host's grant, but only if nobody but the wizard's own user could
+/// have seen or changed it. It must be a regular file (not a link) owned by
+/// the owner of its folder (root, for `/run/deputyos`), the folder must not
+/// be writable by everyone, and either the file or the folder must be closed
+/// to everyone else. The QEMU guest agent creates files readable and
+/// writable by everyone, so in the agent the folder is what keeps it private
+/// (`/run/deputyos` is 0700 root). A grant that fails these checks is
+/// deleted: someone else may have read it, so it must never sign anyone in.
+#[cfg(unix)]
+fn read_private_grant(path: &std::path::Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    use std::os::unix::fs::MetadataExt;
+
+    let link = std::fs::symlink_metadata(path).ok()?;
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    let reject = |why: &str| {
+        tracing::warn!(path = %path.display(), "ignored a sign-in grant: {why}");
+        let _ = std::fs::remove_file(path);
+        None
+    };
+    let Ok(dir_meta) = std::fs::metadata(dir) else {
+        return reject("its folder can't be checked");
+    };
+    if !link.file_type().is_file() {
+        return reject("it is not a plain file");
+    }
+    if dir_meta.mode() & 0o002 != 0 {
+        return reject("its folder can be written by anyone");
+    }
+    if link.uid() != dir_meta.uid() {
+        return reject("it belongs to another user");
+    }
+    if link.mode() & 0o077 != 0 && dir_meta.mode() & 0o077 != 0 {
+        return reject("other users can read it");
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    if opened.ino() != link.ino() || opened.dev() != link.dev() {
+        return reject("it changed while being read");
+    }
+    let mut bytes = Vec::new();
+    file.by_ref().take(4096).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+#[cfg(not(unix))]
+fn read_private_grant(path: &std::path::Path) -> Option<Vec<u8>> {
+    std::fs::read(path).ok()
 }
 
 #[derive(Debug, Clone)]
@@ -234,6 +293,14 @@ pub fn set_cookie_header(name: &str, value: &str, secure: bool) -> String {
 mod tests {
     use super::*;
 
+    /// Write a grant as the host does through wsl.exe: readable only by its owner.
+    fn write_grant(path: &std::path::Path, grant: &DesktopLaunchGrant) {
+        std::fs::write(path, serde_json::to_vec(grant).unwrap()).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .unwrap();
+    }
+
     #[test]
     fn desktop_grants_expire_and_are_single_use() {
         {
@@ -249,13 +316,13 @@ mod tests {
                 token: token.clone(),
                 expires_at_unix: now - 1,
             };
-            std::fs::write(&path, serde_json::to_vec(&grant).unwrap()).unwrap();
+            write_grant(&path, &grant);
             assert!(matches!(
                 auth.check_or_issue(Some(&token), None),
                 AuthOutcome::Unauthorized
             ));
             grant.expires_at_unix = now + 120;
-            std::fs::write(&path, serde_json::to_vec(&grant).unwrap()).unwrap();
+            write_grant(&path, &grant);
             assert!(matches!(
                 auth.check_or_issue(Some("wrong"), None),
                 AuthOutcome::Unauthorized
@@ -277,6 +344,85 @@ mod tests {
                 AuthOutcome::Authorized { issue: None }
             ));
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grants_others_could_read_are_refused_and_deleted() {
+        use std::os::unix::fs::PermissionsExt;
+        let chmod = |path: &std::path::Path, mode: u32| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let token = "b".repeat(64);
+        let grant = serde_json::to_vec(&DesktopLaunchGrant {
+            token: token.clone(),
+            expires_at_unix: now + 100,
+        })
+        .unwrap();
+        let try_grant = |dir_mode: u32, file_mode: u32| {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("desktop-launch.json");
+            std::fs::write(&path, &grant).unwrap();
+            chmod(&path, file_mode);
+            chmod(dir.path(), dir_mode);
+            let auth = AuthState::new(AuthMode::Token, None).with_desktop_grant(&path);
+            let signed_in = matches!(
+                auth.check_or_issue(Some(&token), None),
+                AuthOutcome::Authorized { issue: Some(_) }
+            );
+            let left = path.exists();
+            chmod(dir.path(), 0o700);
+            (signed_in, left)
+        };
+        // What the QEMU guest agent writes (0666), in a root-only folder.
+        assert_eq!(try_grant(0o700, 0o666), (true, false));
+        // A private file in a folder others can list.
+        assert_eq!(try_grant(0o755, 0o600), (true, false));
+        // The guest agent's 0666 file in a folder others can enter: refused
+        // and deleted, since another user may have read it.
+        assert_eq!(try_grant(0o755, 0o666), (false, false));
+        assert_eq!(try_grant(0o755, 0o644), (false, false));
+        // A folder others can write to: anyone could have planted it.
+        assert_eq!(try_grant(0o777, 0o600), (false, false));
+
+        // Not a plain file.
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real.json");
+        std::fs::write(&real, &grant).unwrap();
+        let path = dir.path().join("desktop-launch.json");
+        std::os::unix::fs::symlink(&real, &path).unwrap();
+        let auth = AuthState::new(AuthMode::Token, None).with_desktop_grant(&path);
+        assert!(matches!(
+            auth.check_or_issue(Some(&token), None),
+            AuthOutcome::Unauthorized
+        ));
+        assert!(!path.exists() && real.exists());
+    }
+
+    #[test]
+    fn expired_grants_are_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop-launch.json");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let token = "c".repeat(64);
+        let grant = DesktopLaunchGrant {
+            token: token.clone(),
+            expires_at_unix: now - 1,
+        };
+        write_grant(&path, &grant);
+        let auth = AuthState::new(AuthMode::Token, None).with_desktop_grant(&path);
+        assert!(matches!(
+            auth.check_or_issue(Some(&token), None),
+            AuthOutcome::Unauthorized
+        ));
+        assert!(!path.exists());
     }
 
     #[test]

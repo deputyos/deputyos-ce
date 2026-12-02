@@ -18,8 +18,12 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=root
+# Root only: it holds the host's one-time sign-in grant (which the QEMU guest
+# agent creates readable by everyone) and the launch token. The agent's own
+# user must not be able to read either. tmpfiles.d/deputyos.conf sets the
+# same at boot.
 RuntimeDirectory=deputyos
-RuntimeDirectoryMode=0755
+RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 StateDirectory=deputyos
 StateDirectoryMode=0755

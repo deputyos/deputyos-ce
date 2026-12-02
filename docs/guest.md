@@ -46,8 +46,18 @@ The wizard runs in token mode. Two ways in:
    120 s in the future, compares it in constant time, deletes the file and
    sets an `HttpOnly` session cookie (`deputyos-desktop-session`, 1 hour).
    Each grant signs in once.
+   - `/run/deputyos` is root only (0700, from `deputywizard.service` and
+     `/etc/tmpfiles.d/deputyos.conf`). The QEMU guest agent creates the grant
+     readable and writable by everyone (0666), so the folder is what keeps the
+     agent's own user (`agent`) from reading or replacing it.
+   - The wizard also refuses a grant that someone else could have read or
+     planted: a link, a file not owned by the folder's owner, a folder anyone
+     can write to, or a file and folder both open to other users. Such a
+     grant is deleted and never signs anyone in. An expired grant is deleted
+     too.
 2. **The launch token** printed by the wizard at start (also in
-   `/run/deputyos/wizard.token`, mode 0600, and as a QR code on tty1 by
+   `/run/deputyos/wizard.token` and `/run/deputyos/wizard.url`, mode 0600,
+   and as a QR code on tty1 by
    `deputyos-qr-on-tty.service`). Single use.
 
 `/healthz` and `/static/style.css` are the only unauthenticated routes.
@@ -108,7 +118,7 @@ installs the platform's newest version, and rolls back if it isn't healthy.
 | `/etc/deputyos/backup-recovery-key` | The key local backups are encrypted to, mode 0600. Export it and keep it safe. |
 | `/var/lib/deputyos/wizard-state.json` | Wizard answers (no secrets). |
 | `/var/lib/deputyos/backups/` | Local encrypted backups (`<id>.age` + `<id>.json`). |
-| `/run/deputyos/desktop-launch.json` | The host's one-time grant (consumed on use). |
+| `/run/deputyos/` | Root only (0700): the host's one-time grant `desktop-launch.json` (consumed on use), the launch token. |
 | `<data dir>/chats/`, `<data dir>/uploads/` | Conversations and attachments (the data dir is the platform's, e.g. `/home/agent/.hermes`). |
 
 ## How AI is configured

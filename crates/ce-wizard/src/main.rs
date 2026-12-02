@@ -160,7 +160,8 @@ fn print_qr(
             let _ = std::fs::create_dir_all(parent);
         }
     }
-    if let Err(e) = std::fs::write(&target_url_file, format!("{final_url}\n")) {
+    // The address carries the launch token: root only, like wizard.token.
+    if let Err(e) = write_private(&target_url_file, &format!("{final_url}\n")) {
         tracing::debug!(error = %e, "could not write wizard.url (best-effort)");
     }
     Ok(())
@@ -343,19 +344,23 @@ fn write_token_file(token: &str) {
             return;
         }
     }
-    if std::fs::write(&path, format!("{token}\n")).is_err() {
+    if write_private(&path, &format!("{token}\n")).is_err() {
         tracing::debug!(path = %path.display(), "skipping token file (write failed)");
-        return;
     }
+}
+
+/// Write a file only its owner can read (0600 from the moment it exists).
+fn write_private(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = std::fs::metadata(&path) {
-            let mut perms = meta.permissions();
-            perms.set_mode(0o600);
-            let _ = std::fs::set_permissions(&path, perms);
-        }
-    }
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // An older file keeps its mode when opened: tighten it too.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    file.write_all(contents.as_bytes())
 }
 
 fn deputyctl_path_display(p: &std::path::Path) -> String {

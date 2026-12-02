@@ -696,13 +696,22 @@ mod tests {
         use std::io::{Read, Write};
         // The old address answers the sign-in once, then nothing listens there.
         let old = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let old_base = format!("http://{}", old.local_addr().unwrap());
+        let old_addr = old.local_addr().unwrap();
+        let old_base = format!("http://{old_addr}");
         let serve_once = std::thread::spawn(move || {
             let (mut stream, _) = old.accept().unwrap();
             let mut buf = [0u8; 2048];
             let _ = stream.read(&mut buf);
             let body = r#"{"ready":true}"#;
             let _ = write!(stream, "HTTP/1.1 200 OK\r\nSet-Cookie: deputyos-desktop-session=s1; Path=/\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            drop(stream);
+            drop(old);
+            // Keep the port bound but not listening, so connections there
+            // are refused and no other test's server can take it over.
+            let hold = tokio::net::TcpSocket::new_v4().unwrap();
+            hold.set_reuseaddr(true).unwrap();
+            hold.bind(old_addr).unwrap();
+            hold
         });
         let server = MockServer::start();
         sign_in_mock(&server, "t2", "s2");
@@ -722,7 +731,7 @@ mod tests {
             Ok(format!("{base}/?token=t{n}"))
         }));
         chat.session().unwrap();
-        serve_once.join().unwrap();
+        let _held = serve_once.join().unwrap();
         assert!(chat.info().unwrap().ready);
         assert_eq!(count.load(Ordering::SeqCst), 2);
     }

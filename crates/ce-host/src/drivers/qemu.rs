@@ -859,13 +859,19 @@ fn qemu_argv(
 mod tests {
     use super::*;
 
-    const TUNED: LaunchTuning = LaunchTuning {
-        hw_accel: true,
-        accelerator: "kvm",
-        firmware: None,
-        direct_io: true,
-        free_page_reporting: true,
-    };
+    /// Arm hosts (Apple silicon, Arm Linux) boot Arm guests, which need
+    /// UEFI firmware; x86 hosts ignore it.
+    const FIRMWARE: &str = "/q/share/qemu/edk2-aarch64-code.fd";
+
+    fn tuned() -> LaunchTuning {
+        LaunchTuning {
+            hw_accel: true,
+            accelerator: HostOs::current().accelerator(),
+            firmware: Some(PathBuf::from(FIRMWARE)),
+            direct_io: true,
+            free_page_reporting: true,
+        }
+    }
 
     fn ports(wizard: u16, app: u16, ssh: u16) -> HostPorts {
         HostPorts { wizard, app, ssh }
@@ -937,8 +943,24 @@ mod tests {
             .expect("argv")
             .join(" ")
         };
-        let fast = argv(TUNED.clone());
-        assert!(fast.contains("-cpu host"), "{fast}");
+        let fast = argv(tuned());
+        assert!(
+            fast.contains(&format!(
+                "-accel {} -cpu host",
+                HostOs::current().accelerator()
+            )),
+            "{fast}"
+        );
+        if std::env::consts::ARCH == "aarch64" {
+            assert!(
+                fast.starts_with(&format!("-machine virt,highmem=on -bios {FIRMWARE} ")),
+                "{fast}"
+            );
+            assert!(fast.contains("-device virtio-serial-device"), "{fast}");
+        } else {
+            assert!(!fast.contains("-machine"), "{fast}");
+            assert!(fast.contains("-device virtio-serial-pci"), "{fast}");
+        }
         assert!(
             fast.contains("-smp cpus=4,sockets=1,cores=4,threads=1"),
             "{fast}"
@@ -959,10 +981,9 @@ mod tests {
         );
         let slow = argv(LaunchTuning {
             hw_accel: false,
-            accelerator: "kvm",
-            firmware: None,
             direct_io: false,
             free_page_reporting: false,
+            ..tuned()
         });
         assert!(
             slow.contains("-accel tcg") && slow.contains("-cpu max"),
@@ -1017,7 +1038,7 @@ mod tests {
             ResourceSpec::default(),
             Path::new("/run/deputyos-ce/qmp.sock"),
             Path::new("/run/deputyos-ce/qga.sock"),
-            TUNED.clone(),
+            tuned(),
         )
         .expect("argv ok");
         assert!(
@@ -1049,7 +1070,7 @@ mod tests {
             resources,
             Path::new("/run/instance/qmp.sock"),
             Path::new("/run/instance/qga.sock"),
-            TUNED.clone(),
+            tuned(),
         )
         .expect("argv");
         assert!(argv

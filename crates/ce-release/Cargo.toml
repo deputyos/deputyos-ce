@@ -1,0 +1,26 @@
+[package]
+name = "ce-release"
+version = "0.1.0"
+description = "deputyOS CE image manifests: parsing, sha256 and minisign checks, and fetching from paths or addresses the user gives."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+# Verifies detached minisign signatures in process (prehashed, streamed).
+minisign-verify = "0.2"
+tempfile = "3"
+# Only used when the caller passes an http(s) address. rustls, no native TLS.
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+
+[dev-dependencies]
+# In-process signing so tests always exercise real verification.
+minisign = "0.9"
+
+[lints]
+workspace = true

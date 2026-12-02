@@ -1,0 +1,44 @@
+[package]
+name = "ce-host"
+version = "0.1.0"
+description = "deputyOS CE on this computer: the image library, the agent registry, and the QEMU and WSL2 drivers that run agents."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+ce-release = { path = "../ce-release" }
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64 = "0.22"
+# Platform folders (XDG on Linux, %LOCALAPPDATA% on Windows, Application
+# Support on macOS).
+dirs = "5"
+# The optional config file (`config.toml`).
+toml = "0.8"
+# Ids for agents.
+uuid = { version = "1", features = ["v4"] }
+# The one-time sign-in grant written into an agent.
+getrandom = "0.3"
+url = "2"
+tempfile = "3"
+tracing = "0.1"
+# Loopback HTTP to the agent's own pages (health, chat, local AI). rustls,
+# no native TLS; it never has a default address.
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+webbrowser = "1"
+# Free disk space and memory on every platform.
+sysinfo = { version = "0.32", default-features = false, features = ["system", "disk", "network"] }
+# O_DIRECT probe for VM disk I/O (no unsafe code).
+libc = "0.2"
+# The WSL2 host link (an agent reaching this computer at 10.0.2.2).
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "process", "io-util"] }
+
+[dev-dependencies]
+httpmock = "0.7"
+minisign = "0.9"
+
+[lints]
+workspace = true

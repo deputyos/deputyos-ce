@@ -304,7 +304,7 @@ impl InstanceOps {
     /// Whether the agent's pages answer right now.
     pub fn healthy(&self, selector: &str) -> Result<bool> {
         let cfg = self.cfg_for(&self.instance(selector)?.id)?;
-        Ok(health_ok(&cfg.wizard_url()))
+        Ok(health_ok(&cfg.wizard_probe_url()))
     }
 
     /// The agent's network counters, when it can say.
@@ -466,7 +466,7 @@ pub fn wait_ready(driver: &dyn Driver, cfg: &InstanceConfig) -> Result<()> {
                 cfg.cache_dir.join("qemu.log").display()
             );
         }
-        if health_ok(&cfg.wizard_url()) {
+        if health_ok(&cfg.wizard_probe_url()) {
             return Ok(());
         }
         if Instant::now() >= deadline {

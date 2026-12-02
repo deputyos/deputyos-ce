@@ -149,7 +149,11 @@ impl AgentChat {
     fn sign_in(&self) -> Result<(Session, ChatInfo), ChatError> {
         let url = (self.grant)().map_err(|e| ChatError::Transport(format!("{e:#}")))?;
         let (base, query) = url.split_once('?').unwrap_or((&url, ""));
-        let base = base.trim_end_matches('/').to_string();
+        // The forwards listen on IPv4 loopback; `localhost` can resolve to
+        // `::1` first, which Windows takes about two seconds to refuse.
+        let base = base
+            .trim_end_matches('/')
+            .replacen("://localhost:", "://127.0.0.1:", 1);
         let response = self
             .http
             .get(&format!("{base}/api/chat/info?{query}"))

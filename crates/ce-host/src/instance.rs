@@ -258,6 +258,13 @@ impl InstanceConfig {
         format!("http://localhost:{}", self.wizard_port)
     }
 
+    /// The same pages for this program's own requests. The forwards listen
+    /// on IPv4 loopback; `localhost` can resolve to `::1` first, which
+    /// Windows takes about two seconds to refuse.
+    pub fn wizard_probe_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.wizard_port)
+    }
+
     /// The agent's id, read back from its folder layout
     /// (`<data>/instances/<id>/cache`). Names its WSL distro and systemd
     /// scope. `None` for any other layout.
@@ -449,6 +456,7 @@ mod tests {
             ..inst("id", "a")
         });
         assert_eq!(cfg.wizard_url(), "http://localhost:7088");
+        assert_eq!(cfg.wizard_probe_url(), "http://127.0.0.1:7088");
     }
 
     #[test]

@@ -376,8 +376,11 @@ impl Driver for QemuDriver {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
 
-        eprintln!("==> qemu driver: spawning {}", qemu.display());
-        eprintln!("==> qemu driver: qemu console log: {}", log_path.display());
+        eprintln!(
+            "==> starting {} (console log: {})",
+            qemu.display(),
+            log_path.display()
+        );
         let mut child = cmd
             .spawn()
             .with_context(|| format!("spawning {}", qemu.display()))?;
@@ -397,7 +400,6 @@ impl Driver for QemuDriver {
             let _ = child.wait();
         });
 
-        eprintln!("==> qemu driver: VM started (pid {pid})");
         Ok(VmHandle {
             id: pid.to_string(),
         })
@@ -407,10 +409,7 @@ impl Driver for QemuDriver {
         let pid_path = pid_file_for(cfg);
         let raw = match std::fs::read_to_string(&pid_path) {
             Ok(s) => s,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                eprintln!("==> qemu driver: no PID file; nothing to stop");
-                return Ok(());
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(anyhow!("reading pid file {}: {e}", pid_path.display())),
         };
         let pid: u32 = raw

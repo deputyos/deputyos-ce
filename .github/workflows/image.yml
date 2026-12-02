@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# Builds one deputyOS CE agent image on demand and uploads it, unsigned (CI
+# holds no signing key; sign a downloaded build yourself with
+# scripts/sign-image.sh). See docs/images.md.
+name: image
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Image target
+        type: choice
+        options: [qemu-x86_64, qemu-aarch64, wsl2]
+        default: qemu-x86_64
+      profile:
+        description: Agent platform
+        type: choice
+        options: [zeroclaw, hermes, openclaw]
+        default: zeroclaw
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ inputs.target }}-${{ inputs.profile }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ inputs.target }} / ${{ inputs.profile }}
+    runs-on: ubuntu-24.04
+    # qemu-aarch64 is emulated (TCG) on x86_64 runners: allow it more time.
+    timeout-minutes: ${{ inputs.target == 'qemu-aarch64' && 300 || 120 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Local-only check
+        run: bash scripts/check-clean.sh
+
+      - name: Let the runner user use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build the image
+        env:
+          CE_CONTAINER_ENGINE: podman
+          CE_KEEP_CACHE: "0"
+        run: |
+          CE_IMAGE_ID="$(date -u +%Y%m%d)-${GITHUB_SHA::8}" \
+            bash scripts/build-image.sh "${{ inputs.target }}" "${{ inputs.profile }}"
+
+      - name: Show the manifest
+        run: cat build/release/manifest.json
+
+      - name: Upload the image and its manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: ce-${{ inputs.target }}-${{ inputs.profile }}
+          path: build/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

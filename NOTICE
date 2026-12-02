@@ -1,0 +1,8 @@
+deputyOS Community Edition
+Copyright 2026 deputyOS
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The agent images it builds install third-party software (agent platforms,
+GBrain, bun, Node.js, Debian packages), each under its own licence. See
+image/THIRD_PARTY.md.

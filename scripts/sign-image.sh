@@ -62,7 +62,7 @@ release_abs="$(realpath "$release")"
 minisign_run() {
   local args=(--rm -v "$key_dir:/keys" -v "$release_abs:/release" -w /release -e HOME=/tmp)
   if [[ "$engine" == podman ]]; then
-    args+=(--userns=keep-id --security-opt label=disable)
+    args+=(--userns=keep-id --security-opt label=disable --passwd-entry "$(id -un):*:$(id -u):$(id -g)::/tmp:/bin/sh")
   else
     args+=(--user "$(id -u):$(id -g)")
   fi

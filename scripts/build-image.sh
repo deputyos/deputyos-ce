@@ -8,7 +8,8 @@
 #   profile  hermes | openclaw | zeroclaw
 #
 # Steps (third-party tools run only in containers):
-#   1. build deputyctl and deputywizard (crates/ce-ctl, crates/ce-wizard) in a
+#   1. build the chat page (web/chat, in a Node container) and
+#      deputyctl and deputywizard (crates/ce-ctl, crates/ce-wizard) in a
 #      Rust bookworm container, so they run on the image's glibc 2.36;
 #   2. stage the profile, limits, AI provider list and the pinned downloads
 #      from image/versions.toml (each checked against its sha256);
@@ -26,6 +27,8 @@
 #   CE_KEEP_CACHE=0       delete Packer's base image cache after the build
 #   CE_IMAGE_ID           name for this build (default <YYYYMMDD>-<commit>)
 #   CE_DISK_SIZE          virtual disk size (default 8G; 16G for wsl2)
+#   CE_GUEST_BIN_DIR      use prebuilt deputyctl and deputywizard from this
+#                         folder instead of building them
 set -euo pipefail
 
 usage() {
@@ -75,7 +78,7 @@ run_in() {
   shift
   local args=(--rm -v "$repo_root:/work" -w /work -e HOME=/tmp)
   if [[ "$engine" == podman ]]; then
-    args+=(--userns=keep-id --security-opt label=disable)
+    args+=(--userns=keep-id --security-opt label=disable --passwd-entry "$(id -un):*:$(id -u):$(id -g)::/tmp:/bin/sh")
   else
     args+=(--user "$(id -u):$(id -g)")
   fi
@@ -107,7 +110,7 @@ with open(sys.argv[3], "w") as f:
     for key, value in {
         "DEBIAN_AMD64_URL": d["amd64_url"], "DEBIAN_AMD64_SHA512": d["amd64_sha512"],
         "DEBIAN_ARM64_URL": d["arm64_url"], "DEBIAN_ARM64_SHA512": d["arm64_sha512"],
-        "RUST_VERSION": b["rust"],
+        "RUST_VERSION": b["rust"], "NODE_BUILD_IMAGE": b["node_image"],
         "NODE_VERSION": pins["node"]["version"], "NODE_X64_SHA256": pins["node"]["x64_sha256"],
         "NODE_ARM64_SHA256": pins["node"]["arm64_sha256"],
         "ZEROCLAW_VERSION": pins["zeroclaw"]["version"],
@@ -167,8 +170,28 @@ case "$profile" in
     ;;
 esac
 
-# ---- 1. Guest programs ------------------------------------------------------
+# ---- 1. Chat page and guest programs ----------------------------------------
 
+# The wizard embeds the chat page (web/chat) from crates/ce-wizard/chat-dist,
+# which is built here, not committed. Without it /chat falls back to a plain
+# page.
+if [[ -z "${CE_GUEST_BIN_DIR:-}" ]]; then
+  log "building the chat page (web/chat, Node ${NODE_BUILD_IMAGE##*:})"
+  mkdir -p build/cache/npm
+  run_in "$NODE_BUILD_IMAGE" sh -c \
+    'npm_config_cache=/work/build/cache/npm npm ci --ignore-scripts --no-audit --no-fund && npm_config_cache=/work/build/cache/npm npm run build:chat'
+  [[ -f crates/ce-wizard/chat-dist/index.html ]] || die "the chat build did not write crates/ce-wizard/chat-dist/index.html"
+fi
+
+
+if [[ -n "${CE_GUEST_BIN_DIR:-}" ]]; then
+  # Prebuilt guest programs (for example from CI); they must be ${arch}
+  # Linux binaries linked against glibc 2.36 or older.
+  log "using prebuilt deputyctl and deputywizard from ${CE_GUEST_BIN_DIR}"
+  for bin in deputyctl deputywizard; do
+    install -m 0755 "${CE_GUEST_BIN_DIR}/$bin" "$staging/$bin"
+  done
+else
 log "building deputyctl and deputywizard for ${arch} (Rust ${RUST_VERSION}, Debian bookworm)"
 guest_image="localhost/deputyos-ce-guest-build:${RUST_VERSION}"
 if ! "$engine" image inspect "$guest_image" >/dev/null 2>&1; then
@@ -190,6 +213,7 @@ for bin in deputyctl deputywizard; do
   install -m 0755 "$bin_dir/$bin" "$staging/$bin"
 done
 extra_run_args=()
+fi
 
 # ---- 2. Profile, limits, providers, build identity ----------------------------
 

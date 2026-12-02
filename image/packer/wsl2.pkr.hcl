@@ -119,6 +119,8 @@ build {
       "ANSIBLE_HOST_KEY_CHECKING=False",
       "ANSIBLE_NOCOLOR=1",
       "ANSIBLE_PIPELINING=1",
+      # Nothing written to a known_hosts file: the build VM is throwaway.
+      "ANSIBLE_SSH_ARGS=-o ControlMaster=auto -o ControlPersist=60s -o UserKnownHostsFile=/dev/null",
     ]
     extra_arguments = [
       "--extra-vars", "@${var.staging_dir}/versions.yml",

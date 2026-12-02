@@ -39,9 +39,11 @@ make image TARGET=qemu-x86_64 PROFILE=zeroclaw
 
 The script:
 
-1. builds `deputyctl` and `deputywizard` in a Rust 1.97.1 Debian bookworm
+1. builds the chat page (`web/chat`, `npm ci --ignore-scripts && npm run
+   build:chat` in a Node 22 container) into `crates/ce-wizard/chat-dist/`,
+   then `deputyctl` and `deputywizard` in a Rust 1.97.1 Debian bookworm
    container, so they run on the image's glibc 2.36 (cross-compiled for
-   `qemu-aarch64`);
+   `qemu-aarch64`); the wizard embeds the chat page;
 2. stages the profile (`image/profiles/`), limits (`image/limits/`), the AI
    provider list and the pinned downloads into `build/staging/`;
 3. runs Packer and Ansible in the builder container: Packer boots the Debian
@@ -53,7 +55,8 @@ The script:
 
 Useful settings: `CE_ACCEL=tcg` (no KVM), `CE_DISK_SIZE=12G`,
 `CE_KEEP_CACHE=0` (drop the cached Debian image afterwards),
-`CE_CONTAINER_ENGINE=docker`, `CE_PACKER_ON_ERROR=abort` (keep a failed build
+`CE_CONTAINER_ENGINE=docker`, `CE_GUEST_BIN_DIR=<folder>` (use prebuilt
+`deputyctl` and `deputywizard`), `CE_PACKER_ON_ERROR=abort` (keep a failed build
 VM for debugging). `make image-clean` removes staging, caches and
 intermediate files; `build/release/` and the images stay.
 

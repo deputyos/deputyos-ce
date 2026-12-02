@@ -47,7 +47,7 @@ args=(--rm -v "$repo_root:/work" -w /work -e HOME=/tmp
   -p "127.0.0.1:${app_port}:${app_port}"
   -p "127.0.0.1:${ssh_port}:${ssh_port}")
 if [[ "$engine" == podman ]]; then
-  args+=(--userns=keep-id --security-opt label=disable)
+  args+=(--userns=keep-id --security-opt label=disable --passwd-entry "$(id -un):*:$(id -u):$(id -g)::/tmp:/bin/sh")
 else
   args+=(--user "$(id -u):$(id -g)")
 fi

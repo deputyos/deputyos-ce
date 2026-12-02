@@ -82,6 +82,7 @@ targets), `cloud-init` (Apache-2.0 OR GPL-3.0, QEMU targets), and per platform
 Build tools run only in containers on the build machine and are not shipped:
 Packer 1.16.3 (BUSL-1.1) with its QEMU 1.1.8 and Ansible 1.1.6 plugins
 (MPL-2.0), ansible-core 2.22.1 (GPL-3.0-or-later), QEMU and its UEFI firmware
-(GPL-2.0, BSD-2-Clause-Patent), minisign (ISC), and the Rust 1.97.1 toolchain
-(MIT OR Apache-2.0). QEMU on the computer that runs the image is installed by
+(GPL-2.0, BSD-2-Clause-Patent), minisign (ISC), the Rust 1.97.1 toolchain
+(MIT OR Apache-2.0) and Node.js 22 with npm (MIT; builds the chat page the
+wizard embeds — the page's own dependencies are listed by `npm ls` in `web/`). QEMU on the computer that runs the image is installed by
 the user, not bundled by CE. No AI model is included in any image.

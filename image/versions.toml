@@ -65,3 +65,5 @@ packer_plugin_qemu = "1.1.8"
 packer_plugin_ansible = "1.1.6"
 ansible_core = "2.22.1"
 rust = "1.97.1"  # rust:1.97.1-bookworm builds the guest binaries (glibc 2.36)
+# Builds the chat page the wizard embeds (npm ci + npm run build:chat).
+node_image = "docker.io/library/node:22.23.5-bookworm-slim"

@@ -12,6 +12,12 @@ getent passwd deputyos-build >/dev/null
 [[ ! -e /var/lib/deputyos/wizard-state.json ]]
 # No machine identity.
 rm -f /etc/ssh/ssh_host_*
+printf 'deputyos\n' > /etc/hostname
+sed -i 's/\bdeputyos-build\b/deputyos/g' /etc/hosts
+# OVMF without a variable store keeps the build VM's boot entries in
+# NvVars on the EFI partition; on another machine layout they point at the
+# wrong device and firmware never reaches the disk's own boot loader.
+rm -f /boot/efi/NvVars
 if mountpoint -q /etc/machine-id; then
   umount /etc/machine-id
 fi

@@ -31,6 +31,9 @@ fn failed(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(VerificationError(message.into()))
 }
 
+/// Largest file checked against an old-style (not prehashed) signature.
+const LEGACY_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
 /// A minisign public key the user trusts for images.
 #[derive(Clone)]
 pub struct TrustedKey {
@@ -94,10 +97,31 @@ impl TrustedKey {
                 sig_path.display()
             ))
         })?;
-        let mut verifier = self
-            .key
-            .verify_stream(&signature)
-            .map_err(|e| failed(format!("signature verification failed: {e}")))?;
+        let mut verifier = match self.key.verify_stream(&signature) {
+            Ok(verifier) => verifier,
+            // Older minisign signs the file itself rather than its hash;
+            // that needs the whole file in memory, so only for small ones
+            // (a manifest).
+            Err(minisign_verify::Error::UnsupportedLegacyMode) => {
+                let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(u64::MAX);
+                if size > LEGACY_MAX_BYTES {
+                    return Err(failed(format!(
+                        "signature verification failed: {} has an old-style signature; sign \
+                         it again with a current minisign",
+                        file.display()
+                    )));
+                }
+                let bytes =
+                    std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+                return self.key.verify(&bytes, &signature, true).map_err(|e| {
+                    failed(format!(
+                        "signature verification failed for {}: {e}",
+                        file.display()
+                    ))
+                });
+            }
+            Err(e) => return Err(failed(format!("signature verification failed: {e}"))),
+        };
         let mut input =
             std::fs::File::open(file).with_context(|| format!("opening {}", file.display()))?;
         let mut buffer = vec![0_u8; 256 * 1024];

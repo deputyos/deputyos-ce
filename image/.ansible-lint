@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# ansible-lint settings for the CE image role (run from image/).
+profile: production
+skip_list:
+  # The role keeps the deputyos_ variable names deputyctl, the units and the
+  # full edition use, rather than prefixing them with the role name (ce_).
+  - var-naming[no-role-prefix]
+  # tar --strip-components has no unarchive equivalent.
+  - command-instead-of-module
+exclude_paths:
+  - containers/
+  - wsl/

@@ -58,8 +58,6 @@ deputyos_gbrain_enabled: true
 deputyos_gbrain_port: 7880
 deputyos_bun_root: /opt/bun
 deputyos_gbrain_root: /opt/gbrain
-# Code copied from the full edition finds plugins here.
-deputyos_gbrain_compat_dir: /opt/deputyos/plugins/gbrain
 
 # Pinned versions. scripts/build-image.sh overrides all of these from
 # image/versions.toml; the values here only document the shape.

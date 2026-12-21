@@ -1,5 +1,8 @@
 # deputyOS CE
 
+[![CI](https://github.com/deputyos/deputyos-ce/actions/workflows/ci.yml/badge.svg)](https://github.com/deputyos/deputyos-ce/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/deputyos/deputyos-ce)](LICENSE)
+
 **Run an AI agent in its own virtual machine on your computer. Nothing else.**
 
 deputyOS CE (Community Edition) is the open-source core of [deputyOS](https://www.deputyos.com/). It takes an

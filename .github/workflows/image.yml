@@ -31,7 +31,9 @@ jobs:
     # qemu-aarch64 is emulated (TCG) on x86_64 runners: allow it more time.
     timeout-minutes: ${{ inputs.target == 'qemu-aarch64' && 300 || 120 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Local-only check
         run: bash scripts/check-clean.sh
@@ -61,7 +63,7 @@ jobs:
         run: cat build/release/manifest.json
 
       - name: Upload the image and its manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ce-${{ inputs.target }}-${{ inputs.profile }}
           path: build/release/
